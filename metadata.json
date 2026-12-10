@@ -1,0 +1,6 @@
+{
+  "name": "Forma — Personal Fitness & Nutrition",
+  "description": "All-in-one offline-first PWA for strength training, nutrition tracking, hydration, daily activity, and six-month body transformation.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,890 @@
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  AlertTriangle,
+  ArrowLeft,
+  Check,
+  ChevronDown,
+  ChevronUp,
+  FastForward,
+  Minus,
+  Pause,
+  Play,
+  Plus,
+  RefreshCw,
+  SkipForward,
+  Timer,
+  X,
+} from 'lucide-react';
+import { ExerciseIllustration } from '../components/ExerciseIllustration';
+import { useApp } from '../context/AppContext';
+import { findExerciseById } from '../data/workoutProgram';
+import { getProgressiveOverloadSuggestion } from '../utils/calculations';
+
+function formatClock(totalSeconds: number): string {
+  const s = Math.max(0, Math.floor(totalSeconds));
+  const mins = Math.floor(s / 60);
+  const secs = s % 60;
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+}
+
+function playRestCompleteCue(soundEnabled: boolean, vibEnabled: boolean) {
+  if (vibEnabled && typeof navigator !== 'undefined' && 'vibrate' in navigator) {
+    try {
+      navigator.vibrate([180, 90, 180]);
+    } catch {
+      // Ignore unsupported vibration
+    }
+  }
+  if (soundEnabled && typeof window !== 'undefined') {
+    try {
+      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      if (!AudioCtx) return;
+      const ctx = new AudioCtx();
+      const now = ctx.currentTime;
+      [587.33, 880].forEach((freq, i) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, now + i * 0.16);
+        gain.gain.setValueAtTime(0.14, now + i * 0.16);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.16 + 0.25);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now + i * 0.16);
+        osc.stop(now + i * 0.16 + 0.26);
+      });
+    } catch {
+      // Ignore audio autoplay block
+    }
+  }
+}
+
+export const ActiveWorkoutMode: React.FC = () => {
+  const {
+    data,
+    updateActiveDraft,
+    finishActiveWorkout,
+    cancelActiveWorkout,
+    setIsWorkoutActiveScreen,
+    getLastExercisePerformance,
+  } = useApp();
+
+  const draft = data.activeWorkoutDraft;
+  const [showInstructions, setShowInstructions] = useState(false);
+  const [showReplaceModal, setShowReplaceModal] = useState(false);
+  const [showCancelConfirm, setShowCancelConfirm] = useState(false);
+  const [weightStr, setWeightStr] = useState('');
+  const [repsStr, setRepsStr] = useState('');
+
+  const prevRestRef = useRef<number>(0);
+
+  const curWeightVal = draft?.session.exercises[draft.currentExerciseIdx]?.sets[draft.currentSetIdx]?.weightKg;
+  const curRepsVal = draft?.session.exercises[draft.currentExerciseIdx]?.sets[draft.currentSetIdx]?.reps;
+
+  useEffect(() => {
+    if (curWeightVal !== undefined) setWeightStr(String(curWeightVal));
+  }, [draft?.currentExerciseIdx, draft?.currentSetIdx, curWeightVal]);
+
+  useEffect(() => {
+    if (curRepsVal !== undefined) setRepsStr(String(curRepsVal));
+  }, [draft?.currentExerciseIdx, draft?.currentSetIdx, curRepsVal]);
+
+  const findNextPendingPosition = (
+    exercises: NonNullable<typeof draft>['session']['exercises'],
+    fromExIdx: number,
+    fromSetIdx: number,
+  ) => {
+    const curEx = exercises[fromExIdx];
+    if (curEx && !curEx.skipped) {
+      for (let s = fromSetIdx + 1; s < curEx.sets.length; s++) {
+        if (!curEx.sets[s].completed) return { nextExIdx: fromExIdx, nextSetIdx: s };
+      }
+    }
+    for (let i = fromExIdx + 1; i < exercises.length; i++) {
+      if (exercises[i].skipped) continue;
+      const firstUndone = exercises[i].sets.findIndex((s) => !s.completed);
+      if (firstUndone !== -1) return { nextExIdx: i, nextSetIdx: firstUndone };
+    }
+    for (let i = 0; i < fromExIdx; i++) {
+      if (exercises[i].skipped) continue;
+      const firstUndone = exercises[i].sets.findIndex((s) => !s.completed);
+      if (firstUndone !== -1) return { nextExIdx: i, nextSetIdx: firstUndone };
+    }
+    return { nextExIdx: fromExIdx, nextSetIdx: fromSetIdx };
+  };
+
+  // 1-second authoritative tick for workout duration + rest timer (both pause when isPaused is true)
+  useEffect(() => {
+    if (!draft || draft.isPaused) return;
+
+    const interval = window.setInterval(() => {
+      updateActiveDraft((prev) => {
+        if (prev.isPaused) return prev;
+        let nextRestRemaining = prev.restRemainingSec;
+        let nextIsResting = prev.isResting;
+        let nextExIdx = prev.currentExerciseIdx;
+        let nextSetIdx = prev.currentSetIdx;
+
+        if (prev.isResting) {
+          if (prev.restRemainingSec > 1) {
+            nextRestRemaining = prev.restRemainingSec - 1;
+          } else {
+            // Rest finished — advance automatically to next remaining set or exercise!
+            nextRestRemaining = 0;
+            nextIsResting = false;
+            const nextPos = findNextPendingPosition(
+              prev.session.exercises,
+              prev.currentExerciseIdx,
+              prev.currentSetIdx,
+            );
+            nextExIdx = nextPos.nextExIdx;
+            nextSetIdx = nextPos.nextSetIdx;
+          }
+        }
+
+        return {
+          ...prev,
+          session: {
+            ...prev.session,
+            elapsedSeconds: prev.session.elapsedSeconds + 1,
+          },
+          restRemainingSec: nextRestRemaining,
+          isResting: nextIsResting,
+          currentExerciseIdx: nextExIdx,
+          currentSetIdx: nextSetIdx,
+          lastTickAt: Date.now(),
+        };
+      });
+    }, 1000);
+
+    return () => window.clearInterval(interval);
+  }, [draft?.isPaused, Boolean(draft), updateActiveDraft]);
+
+  // Trigger sound/vibration cue when rest countdown finishes naturally
+  useEffect(() => {
+    if (!draft) return;
+    if (prevRestRef.current > 0 && draft.restRemainingSec === 0 && !draft.isResting) {
+      playRestCompleteCue(data.profile.timerSoundEnabled, data.profile.timerVibrationEnabled);
+    }
+    prevRestRef.current = draft.restRemainingSec;
+  }, [
+    draft?.restRemainingSec,
+    draft?.isResting,
+    data.profile.timerSoundEnabled,
+    data.profile.timerVibrationEnabled,
+  ]);
+
+  if (!draft) return null;
+
+  const { session, currentExerciseIdx, currentSetIdx, isPaused, isResting, restRemainingSec } = draft;
+  const currentExLog = session.exercises[currentExerciseIdx];
+  if (!currentExLog) return null;
+  const baseDef = findExerciseById(currentExLog.exerciseId);
+  const currentSet = currentExLog.sets[currentSetIdx];
+
+  const totalSets = session.exercises.reduce((sum, e) => sum + (e.skipped ? 0 : e.sets.length), 0);
+  const completedSets = session.exercises.reduce(
+    (sum, e) => sum + (e.skipped ? 0 : e.sets.filter((s) => s.completed).length),
+    0,
+  );
+  const completedExercisesCount = session.exercises.filter(
+    (e) => !e.skipped && e.sets.every((s) => s.completed),
+  ).length;
+  const allFinished = session.exercises.every(
+    (e) => e.skipped || e.sets.every((s) => s.completed),
+  );
+
+  const nextExerciseLog =
+    session.exercises
+      .slice(currentExerciseIdx + 1)
+      .find((e) => !e.skipped && e.sets.some((s) => !s.completed)) ?? null;
+
+  const activeAlt =
+    currentExLog.replacedWithId && baseDef
+      ? baseDef.alternatives.find((a) => a.id === currentExLog.replacedWithId)
+      : undefined;
+
+  const displayInstructions = activeAlt?.instructions ?? baseDef?.instructions ?? [];
+  const displayMistakes = activeAlt?.commonMistakes ?? baseDef?.commonMistakes ?? [];
+
+  const prevPerformance = getLastExercisePerformance(currentExLog.exerciseId);
+  const overload = baseDef
+    ? getProgressiveOverloadSuggestion(baseDef, prevPerformance)
+    : null;
+
+  const updateCurrentSetValues = (weightKg: number, reps: number) => {
+    updateActiveDraft((prev) => {
+      const nextExercises = prev.session.exercises.map((ex, eIdx) => {
+        if (eIdx !== prev.currentExerciseIdx) return ex;
+        return {
+          ...ex,
+          sets: ex.sets.map((s, sIdx) =>
+            sIdx === prev.currentSetIdx
+              ? { ...s, weightKg: Math.max(0, Math.round(weightKg * 10) / 10), reps: Math.max(0, Math.round(reps)) }
+              : s,
+          ),
+        };
+      });
+      return {
+        ...prev,
+        session: { ...prev.session, exercises: nextExercises },
+        lastTickAt: Date.now(),
+      };
+    }, true);
+  };
+
+  const handleCompleteSet = () => {
+    updateActiveDraft((prev) => {
+      const nextExercises = prev.session.exercises.map((item, eIdx) => {
+        if (eIdx !== prev.currentExerciseIdx) return item;
+        return {
+          ...item,
+          sets: item.sets.map((s, sIdx) =>
+            sIdx === prev.currentSetIdx
+              ? { ...s, completed: true, completedAt: new Date().toISOString() }
+              : s,
+          ),
+        };
+      });
+
+      const allSetsDoneNow = nextExercises.every(
+        (item) => item.skipped || item.sets.every((s) => s.completed),
+      );
+
+      if (allSetsDoneNow) {
+        return {
+          ...prev,
+          session: { ...prev.session, exercises: nextExercises },
+          isResting: false,
+          restRemainingSec: 0,
+          lastTickAt: Date.now(),
+        };
+      }
+
+      const ex = nextExercises[prev.currentExerciseIdx];
+      return {
+        ...prev,
+        session: { ...prev.session, exercises: nextExercises },
+        isResting: true,
+        restTotalSec: ex.restSeconds,
+        restRemainingSec: ex.restSeconds,
+        lastTickAt: Date.now(),
+      };
+    }, true);
+  };
+
+  const handleSkipRest = () => {
+    updateActiveDraft((prev) => {
+      const nextPos = findNextPendingPosition(
+        prev.session.exercises,
+        prev.currentExerciseIdx,
+        prev.currentSetIdx,
+      );
+      return {
+        ...prev,
+        isResting: false,
+        restRemainingSec: 0,
+        currentExerciseIdx: nextPos.nextExIdx,
+        currentSetIdx: nextPos.nextSetIdx,
+        lastTickAt: Date.now(),
+      };
+    }, true);
+  };
+
+  const handleAdjustRest = (deltaSec: number) => {
+    updateActiveDraft(
+      (prev) => ({
+        ...prev,
+        restRemainingSec: Math.max(5, prev.restRemainingSec + deltaSec),
+        lastTickAt: Date.now(),
+      }),
+      true,
+    );
+  };
+
+  const handleSkipExercise = () => {
+    updateActiveDraft((prev) => {
+      const nextExercises = prev.session.exercises.map((ex, idx) =>
+        idx === prev.currentExerciseIdx ? { ...ex, skipped: true } : ex,
+      );
+      const nextPos = findNextPendingPosition(
+        nextExercises,
+        prev.currentExerciseIdx,
+        nextExercises[prev.currentExerciseIdx].sets.length - 1,
+      );
+      return {
+        ...prev,
+        session: { ...prev.session, exercises: nextExercises },
+        currentExerciseIdx: nextPos.nextExIdx,
+        currentSetIdx: nextPos.nextSetIdx,
+        isResting: false,
+        restRemainingSec: 0,
+        lastTickAt: Date.now(),
+      };
+    }, true);
+  };
+
+  const handleReplaceWithAlternative = (altId: string | null) => {
+    if (!baseDef) return;
+    const alt = altId ? baseDef.alternatives.find((a) => a.id === altId) : null;
+    updateActiveDraft(
+      (prev) => ({
+        ...prev,
+        session: {
+          ...prev.session,
+          exercises: prev.session.exercises.map((ex, idx) =>
+            idx === prev.currentExerciseIdx
+              ? {
+                  ...ex,
+                  exerciseName: alt ? alt.name : baseDef.name,
+                  replacedWithId: alt?.id,
+                }
+              : ex,
+          ),
+        },
+        lastTickAt: Date.now(),
+      }),
+      true,
+    );
+    setShowReplaceModal(false);
+  };
+
+  return (
+    <div className="min-h-screen flex flex-col bg-[#FAF9F7] dark:bg-[#0F1115] text-[#18191B] dark:text-[#F3F4F6]">
+      {/* Top Active Training Bar */}
+      <header className="sticky top-0 z-30 bg-white/95 dark:bg-[#13161C]/95 backdrop-blur-md border-b border-[#E6E3DD] dark:border-[#262A34] px-4 py-2.5">
+        <div className="max-w-2xl mx-auto flex items-center justify-between gap-2">
+          <button
+            type="button"
+            onClick={() => setIsWorkoutActiveScreen(false)}
+            aria-label="Back to workout overview (progress auto-saved)"
+            className="min-h-[40px] px-2.5 rounded-lg inline-flex items-center gap-1.5 text-xs font-medium text-[#525866] dark:text-[#A1A7B3] hover:bg-[#F5F3EF] dark:hover:bg-[#1F242E]"
+          >
+            <ArrowLeft className="w-4 h-4" />
+            Save &amp; Exit View
+          </button>
+
+          <div className="text-center">
+            <div className="text-xs font-semibold truncate">{session.workoutTitle}</div>
+            <div className="text-[11px] font-mono tabular-nums text-[#6B7280] dark:text-[#9CA3AF]">
+              {formatClock(session.elapsedSeconds)} · {completedSets}/{totalSets} sets ·{' '}
+              {completedExercisesCount}/{session.exercises.length} ex
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() =>
+              updateActiveDraft(
+                (prev) => ({ ...prev, isPaused: !prev.isPaused, lastTickAt: Date.now() }),
+                true,
+              )
+            }
+            aria-label={isPaused ? 'Resume workout' : 'Pause workout'}
+            className={`min-h-[40px] px-3 rounded-lg inline-flex items-center gap-1.5 text-xs font-semibold ${
+              isPaused
+                ? 'bg-[#2E6F5E] text-white'
+                : 'border border-[#E6E3DD] dark:border-[#262A34]'
+            }`}
+          >
+            {isPaused ? <Play className="w-3.5 h-3.5" /> : <Pause className="w-3.5 h-3.5" />}
+            {isPaused ? 'Resume' : 'Pause'}
+          </button>
+        </div>
+      </header>
+
+      {/* Paused Banner */}
+      {isPaused && (
+        <div className="bg-[#C98A55]/15 border-b border-[#C98A55]/30 px-4 py-2 text-center text-xs font-medium text-[#9A5B25] dark:text-[#F0B984]">
+          Workout &amp; rest timer paused. Tap Resume whenever you are ready.
+        </div>
+      )}
+
+      {/* Main Single-Exercise Training Workspace */}
+      <div className="flex-1 max-w-2xl w-full mx-auto px-4 py-4 pb-36 space-y-4">
+        {/* Exercise Progress & Controls */}
+        <div className="flex items-center justify-between gap-2 text-xs text-[#6B7280] dark:text-[#9CA3AF]">
+          <span className="font-mono tabular-nums">
+            Exercise {currentExerciseIdx + 1} of {session.exercises.length}
+          </span>
+          <div className="flex items-center gap-2">
+            {baseDef && baseDef.alternatives.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setShowReplaceModal(true)}
+                className="inline-flex items-center gap-1 rounded-lg border border-[#E6E3DD] dark:border-[#262A34] px-2.5 py-1.5 text-xs font-medium text-[#18191B] dark:text-[#F3F4F6] hover:bg-white dark:hover:bg-[#171A21]"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                Replace
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={handleSkipExercise}
+              className="inline-flex items-center gap-1 rounded-lg border border-[#E6E3DD] dark:border-[#262A34] px-2.5 py-1.5 text-xs font-medium text-[#18191B] dark:text-[#F3F4F6] hover:bg-white dark:hover:bg-[#171A21]"
+            >
+              <SkipForward className="w-3.5 h-3.5" />
+              Skip
+            </button>
+          </div>
+        </div>
+
+        {/* Exercise Title & Overload Cue */}
+        <div>
+          <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-balance">
+            {currentExLog.exerciseName}
+          </h2>
+          <p className="text-xs text-[#6B7280] dark:text-[#9CA3AF] mt-1">
+            {activeAlt?.equipment ?? baseDef?.equipment} · Rest {currentExLog.restSeconds}s
+          </p>
+        </div>
+
+        {/* Female Anatomical Illustration */}
+        {baseDef && (
+          <ExerciseIllustration
+            exerciseId={activeAlt?.id ?? baseDef.id}
+            exerciseName={currentExLog.exerciseName}
+            primaryMuscles={baseDef.primaryMuscles}
+            secondaryMuscles={baseDef.secondaryMuscles}
+            compact
+          />
+        )}
+
+        {/* Progressive Overload Guidance */}
+        {overload && (
+          <div className="rounded-xl border border-[#E6E3DD] dark:border-[#262A34] bg-white dark:bg-[#171A21] p-3.5 space-y-1">
+            <div className="text-xs font-mono text-[#6B7280] dark:text-[#9CA3AF]">
+              {overload.lastPerformanceText}
+            </div>
+            <p className="text-xs font-medium text-[#2E6F5E] dark:text-[#4BA38B]">
+              {overload.suggestionText}
+            </p>
+          </div>
+        )}
+
+        {/* Rest Timer Panel (Prominent when resting) */}
+        {isResting && (
+          <section
+            aria-label="Rest Timer"
+            className="rounded-2xl border-2 border-[#2E6F5E] bg-white dark:bg-[#171A21] p-5 text-center space-y-4 shadow-sm"
+          >
+            <div
+              className={`flex items-center justify-center gap-2 text-xs font-semibold ${
+                isPaused
+                  ? 'text-[#9A5B25] dark:text-[#F0B984]'
+                  : 'text-[#2E6F5E] dark:text-[#4BA38B]'
+              }`}
+            >
+              <Timer className="w-4 h-4" />
+              {isPaused ? 'Rest Timer Paused' : 'Rest Timer Running'}
+            </div>
+            <div
+              data-testid="rest-timer-countdown"
+              className="text-5xl font-bold font-mono tabular-nums tracking-tight"
+            >
+              {formatClock(restRemainingSec)}
+            </div>
+            <p className="text-xs text-[#6B7280] dark:text-[#9CA3AF]">
+              {currentSetIdx + 1 < currentExLog.sets.length
+                ? `Up next: Set ${currentSetIdx + 2} of ${currentExLog.sets.length}`
+                : nextExerciseLog
+                ? `Up next: ${nextExerciseLog.exerciseName}`
+                : 'Final set complete'}
+            </p>
+            <div className="grid grid-cols-4 gap-2">
+              <button
+                type="button"
+                onClick={() => handleAdjustRest(-15)}
+                className="rounded-xl border border-[#E6E3DD] dark:border-[#262A34] py-2.5 text-xs font-semibold min-h-[44px]"
+              >
+                -15s
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  updateActiveDraft(
+                    (prev) => ({ ...prev, isPaused: !prev.isPaused, lastTickAt: Date.now() }),
+                    true,
+                  )
+                }
+                aria-label={isPaused ? 'Resume rest timer' : 'Pause rest timer'}
+                className="rounded-xl border border-[#E6E3DD] dark:border-[#262A34] py-2.5 text-xs font-semibold min-h-[44px]"
+              >
+                {isPaused ? 'Resume Rest' : 'Pause Rest'}
+              </button>
+              <button
+                type="button"
+                onClick={() => handleAdjustRest(15)}
+                className="rounded-xl border border-[#E6E3DD] dark:border-[#262A34] py-2.5 text-xs font-semibold min-h-[44px]"
+              >
+                +15s
+              </button>
+              <button
+                type="button"
+                onClick={handleSkipRest}
+                className="rounded-xl bg-[#2E6F5E] text-white py-2.5 text-xs font-semibold min-h-[44px] inline-flex items-center justify-center gap-1"
+              >
+                <FastForward className="w-3.5 h-3.5" />
+                Skip
+              </button>
+            </div>
+          </section>
+        )}
+
+        {/* Current Set Weight & Reps Recorder (One-Handed Large Controls) */}
+        {!isResting && currentSet && !allFinished && (
+          <section className="rounded-2xl border border-[#E6E3DD] dark:border-[#262A34] bg-white dark:bg-[#171A21] p-4 sm:p-5 space-y-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="text-base font-bold">
+                  Set {currentSet.setNumber} of {currentExLog.sets.length}
+                </h3>
+                <p className="text-xs text-[#6B7280] dark:text-[#9CA3AF]">
+                  Target: {baseDef?.repMin}–{baseDef?.repMax} {currentExLog.repUnit}
+                </p>
+              </div>
+              <div className="flex items-center gap-1.5">
+                {currentExLog.sets.map((s, idx) => (
+                  <button
+                    key={s.setNumber}
+                    type="button"
+                    aria-label={`Select set ${s.setNumber}`}
+                    onClick={() =>
+                      updateActiveDraft((prev) => ({ ...prev, currentSetIdx: idx, lastTickAt: Date.now() }), true)
+                    }
+                    className={`w-8 h-8 rounded-lg text-xs font-mono font-semibold border transition-colors ${
+                      s.completed
+                        ? 'bg-[#2E6F5E] border-[#2E6F5E] text-white'
+                        : idx === currentSetIdx
+                        ? 'border-[#2E6F5E] text-[#2E6F5E] dark:text-[#4BA38B]'
+                        : 'border-[#E6E3DD] dark:border-[#262A34] text-[#6B7280]'
+                    }`}
+                  >
+                    {s.completed ? <Check className="w-3.5 h-3.5 mx-auto" /> : s.setNumber}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {/* Weight Stepper */}
+              <div className="rounded-xl bg-[#FAF9F7] dark:bg-[#0F1115] border border-[#E6E3DD] dark:border-[#262A34] p-3">
+                <label
+                  htmlFor="active-set-weight"
+                  className="block text-xs font-medium text-[#6B7280] dark:text-[#9CA3AF] mb-2"
+                >
+                  Weight (kg)
+                </label>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    aria-label="Decrease weight"
+                    onClick={() =>
+                      updateCurrentSetValues(
+                        currentSet.weightKg - (baseDef?.incrementKg || 1),
+                        currentSet.reps,
+                      )
+                    }
+                    className="min-h-[48px] min-w-[48px] rounded-xl border border-[#E6E3DD] dark:border-[#262A34] bg-white dark:bg-[#171A21] flex items-center justify-center active:scale-95"
+                  >
+                    <Minus className="w-5 h-5" />
+                  </button>
+                  <input
+                    id="active-set-weight"
+                    type="number"
+                    step="0.5"
+                    min="0"
+                    value={weightStr}
+                    onChange={(e) => {
+                      const raw = e.target.value;
+                      setWeightStr(raw);
+                      if (raw.trim() !== '') {
+                        const parsed = Number(raw);
+                        if (Number.isFinite(parsed) && parsed >= 0) {
+                          updateCurrentSetValues(parsed, currentSet.reps);
+                        }
+                      }
+                    }}
+                    onBlur={() => {
+                      const parsed = Number(weightStr);
+                      if (weightStr.trim() === '' || !Number.isFinite(parsed) || parsed < 0) {
+                        setWeightStr(String(currentSet.weightKg));
+                      } else {
+                        updateCurrentSetValues(parsed, currentSet.reps);
+                      }
+                    }}
+                    className="flex-1 min-w-0 text-center text-2xl font-bold font-mono tabular-nums bg-transparent py-1"
+                  />
+                  <button
+                    type="button"
+                    aria-label="Increase weight"
+                    onClick={() =>
+                      updateCurrentSetValues(
+                        currentSet.weightKg + (baseDef?.incrementKg || 1),
+                        currentSet.reps,
+                      )
+                    }
+                    className="min-h-[48px] min-w-[48px] rounded-xl border border-[#E6E3DD] dark:border-[#262A34] bg-white dark:bg-[#171A21] flex items-center justify-center active:scale-95"
+                  >
+                    <Plus className="w-5 h-5" />
+                  </button>
+                </div>
+              </div>
+
+              {/* Reps / Duration Stepper */}
+              <div className="rounded-xl bg-[#FAF9F7] dark:bg-[#0F1115] border border-[#E6E3DD] dark:border-[#262A34] p-3">
+                <label
+                  htmlFor="active-set-reps"
+                  className="block text-xs font-medium text-[#6B7280] dark:text-[#9CA3AF] mb-2"
+                >
+                  {currentExLog.repUnit === 'reps'
+                    ? 'Repetitions Completed'
+                    : currentExLog.repUnit === 'sec'
+                    ? 'Duration (seconds)'
+                    : 'Duration (minutes)'}
+                </label>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    aria-label="Decrease reps"
+                    onClick={() =>
+                      updateCurrentSetValues(currentSet.weightKg, currentSet.reps - 1)
+                    }
+                    className="min-h-[48px] min-w-[48px] rounded-xl border border-[#E6E3DD] dark:border-[#262A34] bg-white dark:bg-[#171A21] flex items-center justify-center active:scale-95"
+                  >
+                    <Minus className="w-5 h-5" />
+                  </button>
+                  <input
+                    id="active-set-reps"
+                    type="number"
+                    min="0"
+                    value={repsStr}
+                    onChange={(e) => {
+                      const raw = e.target.value;
+                      setRepsStr(raw);
+                      if (raw.trim() !== '') {
+                        const parsed = Number(raw);
+                        if (Number.isFinite(parsed) && parsed >= 0) {
+                          updateCurrentSetValues(currentSet.weightKg, parsed);
+                        }
+                      }
+                    }}
+                    onBlur={() => {
+                      const parsed = Number(repsStr);
+                      if (repsStr.trim() === '' || !Number.isFinite(parsed) || parsed < 0) {
+                        setRepsStr(String(currentSet.reps));
+                      } else {
+                        updateCurrentSetValues(currentSet.weightKg, parsed);
+                      }
+                    }}
+                    className="flex-1 min-w-0 text-center text-2xl font-bold font-mono tabular-nums bg-transparent py-1"
+                  />
+                  <button
+                    type="button"
+                    aria-label="Increase reps"
+                    onClick={() =>
+                      updateCurrentSetValues(currentSet.weightKg, currentSet.reps + 1)
+                    }
+                    className="min-h-[48px] min-w-[48px] rounded-xl border border-[#E6E3DD] dark:border-[#262A34] bg-white dark:bg-[#171A21] flex items-center justify-center active:scale-95"
+                  >
+                    <Plus className="w-5 h-5" />
+                  </button>
+                </div>
+              </div>
+            </div>
+          </section>
+        )}
+
+        {/* Collapsible Form Instructions & Common Mistakes */}
+        <section className="rounded-2xl border border-[#E6E3DD] dark:border-[#262A34] bg-white dark:bg-[#171A21] overflow-hidden">
+          <button
+            type="button"
+            aria-expanded={showInstructions}
+            onClick={() => setShowInstructions((v) => !v)}
+            className="w-full px-4 py-3.5 flex items-center justify-between text-sm font-semibold min-h-[48px]"
+          >
+            <span>Technique Guide &amp; Common Mistakes</span>
+            {showInstructions ? (
+              <ChevronUp className="w-4 h-4 text-[#6B7280]" />
+            ) : (
+              <ChevronDown className="w-4 h-4 text-[#6B7280]" />
+            )}
+          </button>
+          {showInstructions && (
+            <div className="px-4 pb-4 space-y-3 border-t border-[#E6E3DD] dark:border-[#262A34] pt-3 text-xs leading-relaxed">
+              <div>
+                <h4 className="font-semibold text-[#18191B] dark:text-[#F3F4F6] mb-1">
+                  Execution Cues
+                </h4>
+                <ol className="list-decimal list-inside space-y-1 text-[#525866] dark:text-[#A1A7B3]">
+                  {displayInstructions.map((step, idx) => (
+                    <li key={idx}>{step}</li>
+                  ))}
+                </ol>
+              </div>
+              {displayMistakes.length > 0 && (
+                <div>
+                  <h4 className="font-semibold text-[#9A5B25] dark:text-[#F0B984] mb-1">
+                    Common Mistakes to Avoid
+                  </h4>
+                  <ul className="list-disc list-inside space-y-1 text-[#525866] dark:text-[#A1A7B3]">
+                    {displayMistakes.map((m, idx) => (
+                      <li key={idx}>{m}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </div>
+          )}
+        </section>
+
+        {/* Next Exercise Preview + Cancel/Finish Row */}
+        <div className="flex items-center justify-between gap-3 pt-1 text-xs text-[#6B7280] dark:text-[#9CA3AF]">
+          <span>
+            {nextExerciseLog
+              ? `Next: ${nextExerciseLog.exerciseName}`
+              : 'Final exercise of this session'}
+          </span>
+          <button
+            type="button"
+            onClick={() => setShowCancelConfirm(true)}
+            className="text-red-600 dark:text-red-400 font-medium hover:underline py-2"
+          >
+            Cancel Workout
+          </button>
+        </div>
+      </div>
+
+      {/* Thumb-Zone Sticky Bottom Action Bar */}
+      <div className="fixed bottom-0 left-0 right-0 z-30 bg-white/95 dark:bg-[#13161C]/95 backdrop-blur-md border-t border-[#E6E3DD] dark:border-[#262A34] p-4 pb-safe">
+        <div className="max-w-2xl mx-auto flex gap-3">
+          {allFinished ? (
+            <button
+              type="button"
+              onClick={finishActiveWorkout}
+              className="flex-1 h-13 rounded-xl bg-[#2E6F5E] text-white font-semibold text-base flex items-center justify-center gap-2 hover:bg-[#24594B] active:scale-[0.99] transition-transform"
+            >
+              <Check className="w-5 h-5" />
+              Finish &amp; Save Workout
+            </button>
+          ) : isResting ? (
+            <button
+              type="button"
+              onClick={handleSkipRest}
+              className="flex-1 h-13 rounded-xl bg-[#2E6F5E] text-white font-semibold text-base flex items-center justify-center gap-2 hover:bg-[#24594B] active:scale-[0.99] transition-transform"
+            >
+              <FastForward className="w-5 h-5" />
+              Skip Rest &amp; Start Next Set
+            </button>
+          ) : (
+            <>
+              <button
+                type="button"
+                onClick={handleCompleteSet}
+                className="flex-1 h-13 rounded-xl bg-[#2E6F5E] text-white font-semibold text-base flex items-center justify-center gap-2 hover:bg-[#24594B] active:scale-[0.99] transition-transform"
+              >
+                <Check className="w-5 h-5" />
+                Complete Set {currentSet?.setNumber ?? 1}
+              </button>
+              {completedSets > 0 && (
+                <button
+                  type="button"
+                  onClick={finishActiveWorkout}
+                  className="px-4 h-13 rounded-xl border border-[#E6E3DD] dark:border-[#262A34] font-semibold text-xs whitespace-nowrap"
+                >
+                  Finish Early
+                </button>
+              )}
+            </>
+          )}
+        </div>
+      </div>
+
+      {/* Replace Exercise Modal */}
+      {showReplaceModal && baseDef && (
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-end sm:items-center justify-center p-4">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Replace exercise"
+            className="w-full max-w-md rounded-2xl bg-white dark:bg-[#171A21] border border-[#E6E3DD] dark:border-[#262A34] p-5 space-y-4"
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-semibold">Replace Exercise (Equipment-Matched)</h3>
+              <button
+                type="button"
+                aria-label="Close replace dialog"
+                onClick={() => setShowReplaceModal(false)}
+                className="p-2 text-[#6B7280]"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="space-y-2">
+              <button
+                type="button"
+                onClick={() => handleReplaceWithAlternative(null)}
+                className="w-full text-left rounded-xl border border-[#E6E3DD] dark:border-[#262A34] p-3.5 hover:bg-[#FAF9F7] dark:hover:bg-[#1F242E]"
+              >
+                <div className="text-sm font-semibold">{baseDef.name} (Primary)</div>
+                <div className="text-xs text-[#6B7280] dark:text-[#9CA3AF]">{baseDef.equipment}</div>
+              </button>
+              {baseDef.alternatives.map((alt) => (
+                <button
+                  key={alt.id}
+                  type="button"
+                  onClick={() => handleReplaceWithAlternative(alt.id)}
+                  className="w-full text-left rounded-xl border border-[#E6E3DD] dark:border-[#262A34] p-3.5 hover:bg-[#FAF9F7] dark:hover:bg-[#1F242E]"
+                >
+                  <div className="text-sm font-semibold">{alt.name}</div>
+                  <div className="text-xs text-[#6B7280] dark:text-[#9CA3AF]">{alt.equipment}</div>
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Cancel Confirmation Modal */}
+      {showCancelConfirm && (
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Cancel workout confirmation"
+            className="w-full max-w-sm rounded-2xl bg-white dark:bg-[#171A21] border border-[#E6E3DD] dark:border-[#262A34] p-5 space-y-4"
+          >
+            <div className="flex items-start gap-3">
+              <AlertTriangle className="w-5 h-5 text-red-600 shrink-0 mt-0.5" />
+              <div>
+                <h3 className="text-base font-semibold">Cancel Active Workout?</h3>
+                <p className="text-xs text-[#6B7280] dark:text-[#9CA3AF] mt-1">
+                  Discards this unfinished session draft. Any previously completed workouts remain saved.
+                </p>
+              </div>
+            </div>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => setShowCancelConfirm(false)}
+                className="flex-1 rounded-xl border border-[#E6E3DD] dark:border-[#262A34] py-2.5 text-xs font-semibold"
+              >
+                Keep Training
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowCancelConfirm(false);
+                  cancelActiveWorkout();
+                }}
+                className="flex-1 rounded-xl bg-red-600 py-2.5 text-xs font-semibold text-white hover:bg-red-700"
+              >
+                Discard Session
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

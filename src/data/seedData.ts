@@ -1,0 +1,295 @@
+import type {
+  ActivityLogEntry,
+  FoodLogEntry,
+  MeasurementLogEntry,
+  SavedMealTemplate,
+  UserProfile,
+  WaterLogEntry,
+  WeightLogEntry,
+  WorkoutSession,
+} from '../types/fitness';
+import { addDaysISO, formatDateISO, getDayOfWeekFromISO } from '../utils/calculations';
+import { getWorkoutPlanForDay } from './workoutProgram';
+
+export interface AppSeedBundle {
+  profile: UserProfile;
+  foodLogs: FoodLogEntry[];
+  savedMeals: SavedMealTemplate[];
+  waterLogs: WaterLogEntry[];
+  workoutSessions: WorkoutSession[];
+  activityLogs: ActivityLogEntry[];
+  weightLogs: WeightLogEntry[];
+  measurementLogs: MeasurementLogEntry[];
+}
+
+export function createDefaultProfile(todayIso: string): UserProfile {
+  return {
+    name: 'My 6-Month Transformation',
+    age: 25,
+    heightCm: 153,
+    startWeightKg: 65.0,
+    targetWeightMinKg: 52.0,
+    targetWeightMaxKg: 53.0,
+    startDate: addDaysISO(todayIso, -13), // Week 2 active so trends & step progression feel natural
+    calorieTarget: 1450,
+    proteinTargetG: 105,
+    carbsTargetG: 150,
+    fatTargetG: 48,
+    waterTargetMl: 2200,
+    stepTargetOverride: null,
+    darkMode: false,
+    timerSoundEnabled: true,
+    timerVibrationEnabled: true,
+    activityMultiplier: 1.425,
+  };
+}
+
+export function createSeedBundle(todayIso: string = formatDateISO()): AppSeedBundle {
+  const profile = createDefaultProfile(todayIso);
+  const savedMeals: SavedMealTemplate[] = [
+    {
+      id: 'sm-protein-oats',
+      name: 'Protein Oats & Blueberries',
+      defaultMealType: 'Breakfast',
+      grams: 265,
+      calories: 348,
+      proteinG: 29.4,
+      carbsG: 44.6,
+      fatG: 5.1,
+      isFavourite: true,
+      notes: '45g rolled oats + 20g whey + 120ml milk + 80g blueberries',
+    },
+    {
+      id: 'sm-greek-yogurt-bowl',
+      name: '0% Greek Yogurt, Almonds & Berries',
+      defaultMealType: 'Snacks',
+      grams: 270,
+      calories: 245,
+      proteinG: 21.8,
+      carbsG: 17.5,
+      fatG: 8.6,
+      isFavourite: true,
+      notes: '170g Greek yogurt + 15g almonds + 85g strawberries',
+    },
+    {
+      id: 'sm-chicken-quinoa-bowl',
+      name: 'Grilled Chicken, Quinoa & Broccoli Bowl',
+      defaultMealType: 'Lunch',
+      grams: 410,
+      calories: 472,
+      proteinG: 49.5,
+      carbsG: 39.2,
+      fatG: 11.4,
+      isFavourite: true,
+      notes: '140g chicken breast + 140g cooked quinoa + 120g broccoli + 5g olive oil',
+    },
+    {
+      id: 'sm-salmon-sweet-potato',
+      name: 'Baked Salmon, Sweet Potato & Spinach',
+      defaultMealType: 'Dinner',
+      grams: 340,
+      calories: 416,
+      proteinG: 33.5,
+      carbsG: 33.2,
+      fatG: 16.6,
+      isFavourite: true,
+      notes: '130g salmon + 150g baked sweet potato + 60g spinach',
+    },
+  ];
+
+  const weightCurve = [
+    65.0, 64.9, 65.1, 64.8, 64.7, 64.8, 64.6,
+    64.5, 64.6, 64.3, 64.4, 64.2, 64.1, 64.0,
+  ];
+  const stepCurve = [
+    4620, 4850, 5120, 4310, 5400, 6100, 3900,
+    4780, 5040, 5360, 4910, 5680, 6240, 2850,
+  ];
+
+  const weightLogs: WeightLogEntry[] = [];
+  const activityLogs: ActivityLogEntry[] = [];
+  const foodLogs: FoodLogEntry[] = [];
+  const waterLogs: WaterLogEntry[] = [];
+  const workoutSessions: WorkoutSession[] = [];
+
+  for (let i = 0; i < 14; i++) {
+    const date = addDaysISO(todayIso, -(13 - i));
+    const isToday = i === 13;
+
+    weightLogs.push({
+      id: `wt-${date}`,
+      date,
+      weightKg: weightCurve[i],
+      note: i === 0 ? 'Starting morning weigh-in' : undefined,
+    });
+
+    const dayName = getDayOfWeekFromISO(date);
+    const isCardioDay = dayName === 'Wednesday' || dayName === 'Friday';
+    activityLogs.push({
+      date,
+      steps: stepCurve[i],
+      walkingMinutes: Math.round(stepCurve[i] / 100),
+      walkingDistanceKm: Math.round((stepCurve[i] * 0.00068) * 10) / 10,
+      cyclingMinutes: dayName === 'Wednesday' && !isToday ? 22 : 0,
+      cardioCompleted: isCardioDay && !isToday,
+    });
+
+    if (!isToday) {
+      // Populate past 13 days with realistic nutrition & water logs
+      foodLogs.push(
+        {
+          id: `fd-${date}-1`,
+          date,
+          mealType: 'Breakfast',
+          name: 'Protein Oats & Blueberries',
+          grams: 265,
+          calories: 348,
+          proteinG: 29.4,
+          carbsG: 44.6,
+          fatG: 5.1,
+          source: 'saved_meal',
+          isEstimated: false,
+          createdAt: `${date}T08:15:00Z`,
+        },
+        {
+          id: `fd-${date}-2`,
+          date,
+          mealType: 'Lunch',
+          name: 'Grilled Chicken, Quinoa & Broccoli Bowl',
+          grams: 410,
+          calories: 472,
+          proteinG: 49.5,
+          carbsG: 39.2,
+          fatG: 11.4,
+          source: 'saved_meal',
+          isEstimated: false,
+          createdAt: `${date}T13:10:00Z`,
+        },
+        {
+          id: `fd-${date}-3`,
+          date,
+          mealType: 'Snacks',
+          name: '0% Greek Yogurt, Almonds & Berries',
+          grams: 270,
+          calories: 245,
+          proteinG: 21.8,
+          carbsG: 17.5,
+          fatG: 8.6,
+          source: 'saved_meal',
+          isEstimated: false,
+          createdAt: `${date}T16:30:00Z`,
+        },
+        {
+          id: `fd-${date}-4`,
+          date,
+          mealType: 'Dinner',
+          name: i % 2 === 0 ? 'Baked Salmon, Sweet Potato & Spinach' : 'Lean Turkey Mince, Basmati Rice & Greens',
+          grams: 340,
+          calories: i % 2 === 0 ? 416 : 395,
+          proteinG: i % 2 === 0 ? 33.5 : 34.0,
+          carbsG: i % 2 === 0 ? 33.2 : 44.0,
+          fatG: i % 2 === 0 ? 16.6 : 8.5,
+          source: 'whole_food_db',
+          isEstimated: false,
+          createdAt: `${date}T19:45:00Z`,
+        },
+      );
+
+      waterLogs.push(
+        { id: `wa-${date}-1`, date, time: '08:30', amountMl: 500 },
+        { id: `wa-${date}-2`, date, time: '12:30', amountMl: 500 },
+        { id: `wa-${date}-3`, date, time: '15:45', amountMl: 500 },
+        { id: `wa-${date}-4`, date, time: '19:30', amountMl: i % 3 === 0 ? 500 : 750 },
+      );
+
+      const plan = getWorkoutPlanForDay(dayName);
+      if (!plan.isRestDay && i !== 4) {
+        // Leave 1 missed day on i=4 so consistency isn't a fake 100%, and progress overload is realistic
+        const isSecondWeek = i >= 7;
+        workoutSessions.push({
+          id: `ws-${date}`,
+          date,
+          day: dayName,
+          workoutTitle: plan.title,
+          startedAt: `${date}T17:30:00Z`,
+          finishedAt: `${date}T18:16:00Z`,
+          elapsedSeconds: plan.estimatedMinutes * 60,
+          status: 'completed',
+          exercises: plan.exercises.map((ex) => ({
+            exerciseId: ex.id,
+            exerciseName: ex.name,
+            category: ex.category,
+            restSeconds: ex.restSeconds,
+            repUnit: ex.repUnit,
+            skipped: false,
+            sets: Array.from({ length: ex.sets }, (_, sIdx) => ({
+              setNumber: sIdx + 1,
+              targetReps: ex.repMax,
+              reps:
+                ex.repUnit === 'reps'
+                  ? isSecondWeek
+                    ? ex.repMax
+                    : Math.max(ex.repMin, ex.repMax - (sIdx === 2 ? 1 : 0))
+                  : ex.repMax,
+              weightKg: ex.recommendedWeightKg,
+              completed: true,
+              completedAt: `${date}T17:45:00Z`,
+            })),
+          })),
+        });
+      }
+    } else {
+      // Today starts with breakfast + morning water logged so dashboard looks alive yet leaves lunch/dinner/workout ready for interactive logging
+      foodLogs.push({
+        id: `fd-${date}-1`,
+        date,
+        mealType: 'Breakfast',
+        name: 'Protein Oats & Blueberries',
+        grams: 265,
+        calories: 348,
+        proteinG: 29.4,
+        carbsG: 44.6,
+        fatG: 5.1,
+        source: 'saved_meal',
+        isEstimated: false,
+        createdAt: `${date}T08:15:00Z`,
+      });
+      waterLogs.push(
+        { id: `wa-${date}-1`, date, time: '08:00', amountMl: 500 },
+        { id: `wa-${date}-2`, date, time: '11:15', amountMl: 250 },
+      );
+    }
+  }
+
+  const measurementLogs: MeasurementLogEntry[] = [
+    {
+      id: 'ms-day1',
+      date: addDaysISO(todayIso, -13),
+      waistCm: 76.5,
+      hipsCm: 99.0,
+      thighsCm: 58.5,
+      upperArmsCm: 29.5,
+      chestCm: 90.0,
+    },
+    {
+      id: 'ms-week2',
+      date: todayIso,
+      waistCm: 75.2,
+      hipsCm: 98.4,
+      thighsCm: 58.2,
+      upperArmsCm: 29.4,
+      chestCm: 89.5,
+    },
+  ];
+
+  return {
+    profile,
+    foodLogs,
+    savedMeals,
+    waterLogs,
+    workoutSessions,
+    activityLogs,
+    weightLogs,
+    measurementLogs,
+  };
+}

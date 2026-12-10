@@ -9,15 +9,11 @@ A zero-cost, offline-first Progressive Web App built with React, TypeScript, Vit
 - **Interactive Workout Mode**: 7-day resistance + cardio split tailored to dumbbells (2–20 kg), kettlebells (10/15 kg), barbell, EZ bar, benches, stability ball, wall bars, pull-up bar, stationary bike, and treadmill—with consistent female anatomical illustrations, progressive overload cues, and a pause/resume rest timer.
 - **Hydration, Steps, Weigh-ins, Measurements & Progress Photos**: All sections share live data with automatic JSON backup export/import.
 
-## Free Cloudflare Deployment (private repo)
+## Free GitHub Pages Deployment
 
-The app is hosted on Cloudflare Workers using `wrangler.jsonc`, which serves the built `dist/` folder.
+Every push to `main` builds the app with Bun and publishes `dist/` to GitHub Pages via `.github/workflows/deploy.yml`, at `https://nooniesfoodies-droid.github.io/Forma-fitness2/`. If Pages is not yet switched on, go to **Settings → Pages → Build and deployment → Source: GitHub Actions**.
 
-1. In the Cloudflare dashboard go to **Workers & Pages → Create → Import a repository** and pick `Forma-fitness2`.
-2. Use these settings:
-   - **Build command:** `bun install --frozen-lockfile && bun run build`
-   - **Deploy command:** `npx wrangler deploy`
-3. Every push to `main` then rebuilds and redeploys automatically, at `https://forma-fitness2.<your-subdomain>.workers.dev`.
+The Cloudflare Workers setup (`wrangler.jsonc`) also still works if the `workers.dev` address becomes reachable.
 
 ## Install on iPhone
 

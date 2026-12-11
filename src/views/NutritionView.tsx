@@ -182,6 +182,9 @@ export const NutritionView: React.FC<{ initialTab?: NutritionTab }> = ({ initial
     return list;
   }, [wholeQuery, categoryFilter]);
 
+  const reviewFormRef = useRef<HTMLFormElement | null>(null);
+  const [justPicked, setJustPicked] = useState(false);
+
   const applyPer100Base = (params: {
     name: string;
     brand?: string;
@@ -208,6 +211,12 @@ export const NutritionView: React.FC<{ initialTab?: NutritionTab }> = ({ initial
     setDraftSource(params.source);
     setDraftEstimated(params.estimated);
     setFormError(null);
+    // Jump to the amount editor so it is obvious what happened to the picked food
+    setJustPicked(true);
+    setTimeout(() => {
+      reviewFormRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 80);
+    setTimeout(() => setJustPicked(false), 2200);
   };
 
   const handleGramsChange = (nextGramsStr: string) => {
@@ -1018,8 +1027,11 @@ export const NutritionView: React.FC<{ initialTab?: NutritionTab }> = ({ initial
 
           {/* Right Review & Save Form */}
           <form
+            ref={reviewFormRef}
             onSubmit={(e) => handleSaveFoodDraft(e, false)}
-            className="lg:col-span-5 rounded-3xl border border-[#E6E3DD] dark:border-[#262A34] bg-white dark:bg-[#171A21] shadow-[0_2px_12px_-4px_rgba(24,25,27,0.04)] p-5 space-y-4"
+            className={`lg:col-span-5 scroll-mt-20 rounded-3xl border bg-white dark:bg-[#171A21] shadow-[0_2px_12px_-4px_rgba(24,25,27,0.04)] p-5 space-y-4 transition-colors duration-500 ${
+              justPicked ? 'border-[#2E6F5E] ring-2 ring-[#2E6F5E]/30' : 'border-[#E6E3DD] dark:border-[#262A34]'
+            }`}
           >
             <div className="flex items-center justify-between">
               <h3 className="text-base font-semibold">Review &amp; Save Entry</h3>

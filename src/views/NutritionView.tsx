@@ -20,7 +20,8 @@ import {
 } from 'lucide-react';
 import { MealScanModal } from '../components/MealScanModal';
 import { useApp } from '../context/AppContext';
-import { WHOLE_FOOD_LIBRARY } from '../data/wholeFoods';
+import { searchFoods, getAllSearchableFoods, FOOD_DATA_ATTRIBUTION } from '../utils/foodSearch';
+import { WaterView } from './WaterView';
 import type { FoodLogEntry, MealBreakdown, MealType } from '../types/fitness';
 import { round1, summarizeDailyNutrition } from '../utils/calculations';
 import { compressImageFile } from '../utils/imageCompression';
@@ -37,10 +38,12 @@ import {
 
 const MEAL_TYPES: MealType[] = ['Breakfast', 'Lunch', 'Dinner', 'Snacks'];
 
-type NutritionTab = 'log' | 'add' | 'favourites' | 'history';
+type NutritionTab = 'log' | 'add' | 'water' | 'favourites' | 'history';
+type FoodCategoryFilter = 'All' | 'Drinks' | 'Fruit' | 'Vegetables' | 'Meat & Poultry' | 'Dairy' | 'Grains & Pasta' | 'Snacks';
+const CATEGORY_FILTERS: FoodCategoryFilter[] = ['All', 'Drinks', 'Fruit', 'Vegetables', 'Meat & Poultry', 'Dairy', 'Grains & Pasta', 'Snacks'];
 type AddMode = 'whole' | 'off' | 'manual';
 
-export const NutritionView: React.FC = () => {
+export const NutritionView: React.FC<{ initialTab?: NutritionTab }> = ({ initialTab = 'log' }) => {
   const {
     data,
     selectedDate,
@@ -58,7 +61,8 @@ export const NutritionView: React.FC = () => {
 
   const { profile, foodLogs, savedMeals } = data;
 
-  const [tab, setTab] = useState<NutritionTab>('log');
+  const [tab, setTab] = useState<NutritionTab>(initialTab);
+  const [categoryFilter, setCategoryFilter] = useState<FoodCategoryFilter>('All');
   const [addMode, setAddMode] = useState<AddMode>('whole');
   const [targetMealType, setTargetMealType] = useState<MealType>('Lunch');
 
@@ -133,13 +137,17 @@ export const NutritionView: React.FC = () => {
   );
 
   const filteredWholeFoods = useMemo(() => {
-    const q = wholeQuery.trim().toLowerCase();
-    if (!q) return WHOLE_FOOD_LIBRARY;
-    return WHOLE_FOOD_LIBRARY.filter(
-      (item) =>
-        item.name.toLowerCase().includes(q) || item.category.toLowerCase().includes(q),
-    );
-  }, [wholeQuery]);
+    const q = wholeQuery.trim();
+    let list = q
+      ? searchFoods(q, 60)
+      : getAllSearchableFoods().filter((f) => f.curated);
+    if (categoryFilter !== 'All') {
+      list = q
+        ? list.filter((f) => f.category === categoryFilter || (categoryFilter === 'Drinks' && f.isDrink))
+        : getAllSearchableFoods().filter((f) => f.category === categoryFilter || (categoryFilter === 'Drinks' && f.isDrink)).slice(0, 60);
+    }
+    return list;
+  }, [wholeQuery, categoryFilter]);
 
   const applyPer100Base = (params: {
     name: string;
@@ -467,6 +475,7 @@ export const NutritionView: React.FC = () => {
             [
               ['log', 'Daily Log'],
               ['add', 'Add Food'],
+              ['water', 'Hydration'],
               ['favourites', 'Saved & Favourites'],
               ['history', 'History'],
             ] as [NutritionTab, string][]
@@ -517,7 +526,8 @@ export const NutritionView: React.FC = () => {
         </div>
       </div>
 
-      {/* Daily Summary Strip (Always visible) */}
+      {/* Daily Summary Strip (log + history) */}
+      {(tab === 'log' || tab === 'history') && (
       <section className="rounded-3xl border border-[#E6E3DD] dark:border-[#262A34] bg-white dark:bg-[#171A21] shadow-[0_2px_12px_-4px_rgba(24,25,27,0.04)] p-5 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#6B7280] dark:text-[#9CA3AF]">
           <span>
@@ -582,6 +592,7 @@ export const NutritionView: React.FC = () => {
           ))}
         </div>
       </section>
+      )}
 
       {/* TAB 1: DAILY LOG BY MEAL */}
       {tab === 'log' && (
@@ -715,6 +726,8 @@ export const NutritionView: React.FC = () => {
         </div>
       )}
 
+      {tab === 'water' && <WaterView />}
+
       {/* TAB 2: ADD FOOD (Whole Foods, Open Food Facts, Manual + Photo) */}
       {tab === 'add' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
@@ -724,9 +737,9 @@ export const NutritionView: React.FC = () => {
               <div className="inline-flex flex-wrap max-w-full rounded-xl bg-[#EFECE6] dark:bg-[#0F1115] p-1 gap-0.5">
                 {(
                   [
-                    ['whole', 'Whole Foods (Offline)'],
-                    ['off', 'Open Food Facts / Barcode'],
-                    ['manual', 'Manual + Photo'],
+                    ['whole', 'Search foods & drinks'],
+                    ['off', 'Packaged / Barcode'],
+                    ['manual', 'Manual'],
                   ] as [AddMode, string][]
                 ).map(([m, lbl]) => (
                   <button
@@ -754,15 +767,6 @@ export const NutritionView: React.FC = () => {
                 ))}
               </div>
 
-              <button
-                type="button"
-                disabled={!isOnline}
-                onClick={triggerMealScanPicker}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-[#2E6F5E]/40 dark:border-[#4BA38B]/40 px-3 py-1.5 text-xs font-semibold text-[#2E6F5E] dark:text-[#4BA38B] hover:bg-[#2E6F5E]/5 disabled:opacity-55 disabled:cursor-not-allowed min-h-[36px]"
-              >
-                {isOnline ? <Sparkles className="w-3.5 h-3.5" /> : <WifiOff className="w-3.5 h-3.5" />}
-                {isOnline ? 'Scan meal with camera' : 'Needs internet'}
-              </button>
             </div>
 
             {addMode === 'whole' && (
@@ -777,10 +781,44 @@ export const NutritionView: React.FC = () => {
                     type="text"
                     value={wholeQuery}
                     onChange={(e) => setWholeQuery(e.target.value)}
-                    placeholder="Search chicken, oats, salmon, Greek yogurt, berries…"
+                    placeholder="Search any food or drink: juice, latte, chicken, rice…"
                     className="w-full rounded-xl border border-[#E6E3DD] dark:border-[#262A34] bg-[#FAF9F7] dark:bg-[#0F1115] pl-9 pr-3 py-2.5 text-sm"
                   />
                 </div>
+                <div className="flex gap-1.5 overflow-x-auto pb-1">
+                  {CATEGORY_FILTERS.map((c) => (
+                    <button
+                      key={c}
+                      type="button"
+                      onClick={() => setCategoryFilter(c)}
+                      className={`whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-medium border min-h-[34px] ${
+                        categoryFilter === c
+                          ? 'bg-[#2E6F5E] border-[#2E6F5E] text-white'
+                          : 'border-[#E6E3DD] dark:border-[#262A34] text-[#525866] dark:text-[#A1A7B3]'
+                      }`}
+                    >
+                      {c}
+                    </button>
+                  ))}
+                </div>
+                {filteredWholeFoods.length === 0 && (
+                  <p className="text-xs text-[#6B7280] dark:text-[#9CA3AF] py-2">
+                    Nothing found for “{wholeQuery}”. Try a simpler word, or search packaged products online below.
+                  </p>
+                )}
+                {wholeQuery.trim() && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOffQuery(wholeQuery);
+                      setAddMode('off');
+                      void handleOffSearch({ preventDefault() {} } as React.FormEvent);
+                    }}
+                    className="w-full rounded-xl border border-[#2E6F5E]/40 px-3 py-2.5 text-xs font-semibold text-[#2E6F5E] dark:text-[#4BA38B] min-h-[42px]"
+                  >
+                    Not here? Search packaged products online for “{wholeQuery}”
+                  </button>
+                )}
                 <div className="max-h-96 overflow-y-auto divide-y divide-[#E6E3DD] dark:divide-[#262A34]">
                   {filteredWholeFoods.map((item) => (
                     <button
@@ -812,6 +850,7 @@ export const NutritionView: React.FC = () => {
                     </button>
                   ))}
                 </div>
+                <p className="text-[10px] text-[#9CA3AF]">{FOOD_DATA_ATTRIBUTION}</p>
               </div>
             )}
 

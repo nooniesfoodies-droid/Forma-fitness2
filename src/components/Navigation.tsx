@@ -25,12 +25,13 @@ interface NavItem {
   label: string;
   shortLabel: string;
   icon: React.ComponentType<{ className?: string }>;
+  hidden?: boolean;
 }
 
 export const ALL_NAV_ITEMS: NavItem[] = [
   { id: 'dashboard', label: 'Home / Dashboard', shortLabel: 'Home', icon: Home },
   { id: 'nutrition', label: 'Nutrition & Calories', shortLabel: 'Nutrition', icon: Utensils },
-  { id: 'water', label: 'Water Intake', shortLabel: 'Water', icon: Droplets },
+  { id: 'water', label: 'Nutrition & Hydration', shortLabel: 'Water', icon: Droplets, hidden: true },
   { id: 'workout', label: 'Workout & Training', shortLabel: 'Workout', icon: Dumbbell },
   { id: 'activity', label: 'Steps & Activity', shortLabel: 'Steps', icon: Activity },
   { id: 'weight', label: 'Weight & Body', shortLabel: 'Body', icon: Scale },
@@ -85,7 +86,7 @@ export const NavigationShell: React.FC<{ children: React.ReactNode }> = ({ child
         </div>
 
         <nav aria-label="Main navigation" className="flex-1 overflow-y-auto px-3 py-4 space-y-1">
-          {ALL_NAV_ITEMS.map((item) => {
+          {ALL_NAV_ITEMS.filter((i) => !i.hidden).map((item) => {
             const Icon = item.icon;
             const active = activeSection === item.id;
             return (
@@ -254,7 +255,7 @@ export const NavigationShell: React.FC<{ children: React.ReactNode }> = ({ child
               </button>
             </div>
             <div className="grid grid-cols-1 divide-y divide-[#E6E3DD] dark:divide-[#262A34]">
-              {ALL_NAV_ITEMS.map((item) => {
+              {ALL_NAV_ITEMS.filter((i) => !i.hidden).map((item) => {
                 const Icon = item.icon;
                 const active = activeSection === item.id;
                 return (

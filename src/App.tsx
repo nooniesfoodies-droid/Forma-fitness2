@@ -10,7 +10,6 @@ import { DashboardView } from './views/DashboardView';
 import { NutritionView } from './views/NutritionView';
 import { ProgressView } from './views/ProgressView';
 import { SettingsView } from './views/SettingsView';
-import { WaterView } from './views/WaterView';
 import { WeightMeasurementsView } from './views/WeightMeasurementsView';
 import { WorkoutView } from './views/WorkoutView';
 
@@ -23,7 +22,7 @@ const ActiveSectionRouter: React.FC = () => {
     case 'nutrition':
       return <NutritionView />;
     case 'water':
-      return <WaterView />;
+      return <NutritionView initialTab="water" />;
     case 'workout':
       return <WorkoutView />;
     case 'activity':

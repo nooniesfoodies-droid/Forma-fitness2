@@ -12,6 +12,7 @@ import {
   X,
 } from 'lucide-react';
 import { WHOLE_FOOD_LIBRARY } from '../data/wholeFoods';
+import { searchFoods, getAllSearchableFoods, type SearchableFood } from '../utils/foodSearch';
 import type {
   MealBreakdown,
   MealScanComponent,
@@ -97,12 +98,8 @@ export const MealScanModal: React.FC<MealScanModalProps> = ({
 
   const filteredWholeFoods = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    if (!q) return WHOLE_FOOD_LIBRARY.slice(0, 14);
-    const tokens = q.replace(/[()/,.-]+/g, ' ').split(/\s+/).filter(Boolean);
-    return WHOLE_FOOD_LIBRARY.filter((item) => {
-      const hay = `${item.name} ${item.category}`.toLowerCase().replace(/[()/,.-]+/g, ' ');
-      return tokens.every((tok) => hay.includes(tok));
-    }).slice(0, 16);
+    if (!q) return getAllSearchableFoods().filter((f) => f.curated).slice(0, 14);
+    return searchFoods(q, 20);
   }, [searchQuery]);
 
   const filteredSavedMeals = useMemo(() => {
@@ -679,7 +676,7 @@ interface IngredientSearchPanelProps {
   title: string;
   searchQuery: string;
   onSearchQueryChange: (val: string) => void;
-  filteredWholeFoods: typeof WHOLE_FOOD_LIBRARY;
+  filteredWholeFoods: SearchableFood[];
   filteredSavedMeals: SavedMealTemplate[];
   offResults: OpenFoodFactsProduct[];
   offLoading: boolean;

@@ -9,6 +9,7 @@ import {
   type GeminiMealScanRawResult,
 } from './mealScan';
 import { searchOpenFoodFacts } from './openFoodFacts';
+import { bestGenericFoodMatch } from './foodSearch';
 
 const MEAL_SCAN_MODEL = 'gemini-3.5-flash-lite';
 
@@ -174,7 +175,9 @@ export async function analyzeMealPhotoWithGemini(
     rawResult.components.map(async (comp, idx) => {
       const localMatch =
         matchWholeFoodFuzzy(comp.searchTerm, WHOLE_FOOD_LIBRARY) ??
-        matchWholeFoodFuzzy(comp.name, WHOLE_FOOD_LIBRARY);
+        matchWholeFoodFuzzy(comp.name, WHOLE_FOOD_LIBRARY) ??
+        bestGenericFoodMatch(comp.searchTerm) ??
+        bestGenericFoodMatch(comp.name);
 
       if (localMatch) {
         return {

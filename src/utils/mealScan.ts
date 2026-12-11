@@ -141,7 +141,9 @@ export function getGramStepForComponent(
   return 5;
 }
 
-export function wholeFoodToMatchedFood(item: WholeFoodItem): MealScanMatchedFood {
+export function wholeFoodToMatchedFood(
+  item: Pick<WholeFoodItem, 'id' | 'name' | 'caloriesPer100g' | 'proteinPer100g' | 'carbsPer100g' | 'fatPer100g'>,
+): MealScanMatchedFood {
   return {
     id: item.id,
     name: item.name,

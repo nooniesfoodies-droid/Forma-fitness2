@@ -28,7 +28,7 @@ test('calculateIngredientNutrition scales per-100g macros and rounds correctly',
   assert.equal(nut.fatG, 11.4);
 
   const empty = calculateIngredientNutrition(null, 150);
-  assert.deepEqual(empty, { calories: 0, proteinG: 0, carbsG: 0, fatG: 0 });
+  assert.deepEqual(empty, { calories: 0, proteinG: 0, carbsG: 0, fatG: 0, fibreG: 0 });
 });
 
 test('calculateMealTotals sums matched ingredients and excludes unmatched components', () => {
@@ -268,4 +268,13 @@ test('sanitizeBackupForExport strips AI scan thumbnails and never contains API k
   assert.equal(serialized.includes('FAKE_THUMBNAIL'), false);
   assert.equal(sanitized.foodLogs[0].photoDataUrl, undefined);
   assert.equal(sanitized.foodLogs[0].mealBreakdown?.dishName, 'Omelette with Potato');
+});
+
+test('fibre is scaled per ingredient and summed in meal totals', () => {
+  const food = {
+    id: 'x', name: 'Lentils', source: 'manual' as const,
+    caloriesPer100g: 116, proteinPer100g: 9, carbsPer100g: 20, fatPer100g: 0.4, fibrePer100g: 8,
+  };
+  assert.equal(calculateIngredientNutrition(food, 150).fibreG, 12);
+  assert.equal(calculateIngredientNutrition({ ...food, fibrePer100g: undefined }, 150).fibreG, 0);
 });

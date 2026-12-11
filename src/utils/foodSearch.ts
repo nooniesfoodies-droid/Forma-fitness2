@@ -37,7 +37,7 @@ function servingFor(category: string): DefaultServing {
   return DEFAULT_SERVINGS[category] ?? { grams: 100, label: '100 g' };
 }
 
-type RawFoodRow = [string, number, number, number, number, number];
+type RawFoodRow = [string, number, number, number, number, number, number | null];
 const raw = foodDatabase as { categories: string[]; foods: RawFoodRow[] };
 
 let cachedAll: SearchableFood[] | null = null;
@@ -49,7 +49,7 @@ export function getAllSearchableFoods(): SearchableFood[] {
     curated: true,
     isDrink: /\b(milk|juice|water|tea|coffee|smoothie)\b/i.test(item.name),
   }));
-  const generic: SearchableFood[] = raw.foods.map(([name, catIdx, kcal, p, c, f], idx) => {
+  const generic: SearchableFood[] = raw.foods.map(([name, catIdx, kcal, p, c, f, fib], idx) => {
     const category = raw.categories[catIdx] ?? 'Other';
     const serving = servingFor(category);
     return {
@@ -60,6 +60,7 @@ export function getAllSearchableFoods(): SearchableFood[] {
       proteinPer100g: p,
       carbsPer100g: c,
       fatPer100g: f,
+      fibrePer100g: fib ?? undefined,
       commonServingG: serving.grams,
       commonServingLabel: serving.label,
       curated: false,

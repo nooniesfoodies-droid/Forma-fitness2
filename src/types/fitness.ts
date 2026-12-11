@@ -188,6 +188,7 @@ export interface MealScanMatchedFood {
   proteinPer100g: number;
   carbsPer100g: number;
   fatPer100g: number;
+  fibrePer100g?: number;
 }
 
 export interface MealScanComponent {
@@ -221,6 +222,8 @@ export interface FoodLogEntry {
   proteinG: number;
   carbsG: number;
   fatG: number;
+  /** Dietary fibre in grams. Missing on entries logged before fibre tracking. */
+  fibreG?: number;
   source: 'open_food_facts' | 'whole_food_db' | 'manual' | 'saved_meal';
   isEstimated: boolean;
   barcode?: string;
@@ -239,6 +242,7 @@ export interface SavedMealTemplate {
   proteinG: number;
   carbsG: number;
   fatG: number;
+  fibreG?: number;
   isFavourite: boolean;
   notes?: string;
   mealBreakdown?: MealBreakdown;
@@ -408,6 +412,7 @@ export interface WholeFoodItem {
   proteinPer100g: number;
   carbsPer100g: number;
   fatPer100g: number;
+  fibrePer100g?: number;
   commonServingG: number;
   commonServingLabel: string;
 }

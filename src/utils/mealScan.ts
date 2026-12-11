@@ -48,6 +48,7 @@ export interface IngredientNutrition {
   proteinG: number;
   carbsG: number;
   fatG: number;
+  fibreG: number;
 }
 
 export interface MealTotals {
@@ -56,6 +57,7 @@ export interface MealTotals {
   proteinG: number;
   carbsG: number;
   fatG: number;
+  fibreG: number;
   matchedCount: number;
   unmatchedCount: number;
 }
@@ -142,7 +144,7 @@ export function getGramStepForComponent(
 }
 
 export function wholeFoodToMatchedFood(
-  item: Pick<WholeFoodItem, 'id' | 'name' | 'caloriesPer100g' | 'proteinPer100g' | 'carbsPer100g' | 'fatPer100g'>,
+  item: Pick<WholeFoodItem, 'id' | 'name' | 'caloriesPer100g' | 'proteinPer100g' | 'carbsPer100g' | 'fatPer100g'> & { fibrePer100g?: number },
 ): MealScanMatchedFood {
   return {
     id: item.id,
@@ -152,6 +154,7 @@ export function wholeFoodToMatchedFood(
     proteinPer100g: item.proteinPer100g,
     carbsPer100g: item.carbsPer100g,
     fatPer100g: item.fatPer100g,
+    fibrePer100g: item.fibrePer100g,
   };
 }
 
@@ -165,6 +168,7 @@ export function offProductToMatchedFood(product: OpenFoodFactsProduct): MealScan
     proteinPer100g: product.proteinPer100g,
     carbsPer100g: product.carbsPer100g,
     fatPer100g: product.fatPer100g,
+    fibrePer100g: product.fibrePer100g,
   };
 }
 
@@ -179,6 +183,7 @@ export function savedMealToMatchedFood(tpl: SavedMealTemplate): MealScanMatchedF
     proteinPer100g: round1(tpl.proteinG * factor),
     carbsPer100g: round1(tpl.carbsG * factor),
     fatPer100g: round1(tpl.fatG * factor),
+    fibrePer100g: tpl.fibreG != null ? round1(tpl.fibreG * factor) : undefined,
   };
 }
 
@@ -187,7 +192,7 @@ export function calculateIngredientNutrition(
   grams: number,
 ): IngredientNutrition {
   if (!matchedFood || !Number.isFinite(grams) || grams <= 0) {
-    return { calories: 0, proteinG: 0, carbsG: 0, fatG: 0 };
+    return { calories: 0, proteinG: 0, carbsG: 0, fatG: 0, fibreG: 0 };
   }
   const factor = grams / 100;
   return {
@@ -195,6 +200,7 @@ export function calculateIngredientNutrition(
     proteinG: round1(matchedFood.proteinPer100g * factor),
     carbsG: round1(matchedFood.carbsPer100g * factor),
     fatG: round1(matchedFood.fatPer100g * factor),
+    fibreG: round1((matchedFood.fibrePer100g ?? 0) * factor),
   };
 }
 
@@ -204,6 +210,7 @@ export function calculateMealTotals(components: MealScanComponent[]): MealTotals
   let proteinSum = 0;
   let carbsSum = 0;
   let fatSum = 0;
+  let fibreSum = 0;
   let matchedCount = 0;
   let unmatchedCount = 0;
 
@@ -220,6 +227,7 @@ export function calculateMealTotals(components: MealScanComponent[]): MealTotals
     proteinSum += nut.proteinG;
     carbsSum += nut.carbsG;
     fatSum += nut.fatG;
+    fibreSum += nut.fibreG;
   }
 
   return {
@@ -228,6 +236,7 @@ export function calculateMealTotals(components: MealScanComponent[]): MealTotals
     proteinG: round1(proteinSum),
     carbsG: round1(carbsSum),
     fatG: round1(fatSum),
+    fibreG: round1(fibreSum),
     matchedCount,
     unmatchedCount,
   };

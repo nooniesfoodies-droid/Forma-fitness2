@@ -7,6 +7,7 @@ export interface OpenFoodFactsProduct {
   proteinPer100g: number;
   carbsPer100g: number;
   fatPer100g: number;
+  fibrePer100g?: number;
 }
 
 function parseNum(value: unknown): number {
@@ -40,6 +41,7 @@ function mapOffProduct(raw: Record<string, unknown>): OpenFoodFactsProduct | nul
     proteinPer100g: protein100,
     carbsPer100g: carbs100,
     fatPer100g: fat100,
+    fibrePer100g: nutriments['fiber_100g'] != null ? parseNum(nutriments['fiber_100g']) : undefined,
   };
 }
 

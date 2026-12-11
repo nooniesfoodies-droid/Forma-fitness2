@@ -28,6 +28,9 @@ export interface DailyNutritionSummary {
   percentProtein: number;
   percentCarbs: number;
   percentFat: number;
+  fibreG: number;
+  fibreTargetG: number;
+  percentFibre: number;
 }
 
 export interface StepPhaseInfo {
@@ -1758,6 +1761,8 @@ export function summarizeDailyNutrition(
     { calories: 0, proteinG: 0, carbsG: 0, fatG: 0 },
   );
 
+  const fibreTotal = round1(entries.reduce((sum, item) => sum + (item.fibreG ?? 0), 0));
+
   const rounded: MacroSummary = {
     calories: Math.round(consumed.calories),
     proteinG: round1(consumed.proteinG),
@@ -1777,6 +1782,9 @@ export function summarizeDailyNutrition(
     percentProtein: profile.proteinTargetG > 0 ? Math.min(100, Math.round((rounded.proteinG / profile.proteinTargetG) * 100)) : 0,
     percentCarbs: profile.carbsTargetG > 0 ? Math.min(100, Math.round((rounded.carbsG / profile.carbsTargetG) * 100)) : 0,
     percentFat: profile.fatTargetG > 0 ? Math.min(100, Math.round((rounded.fatG / profile.fatTargetG) * 100)) : 0,
+    fibreG: fibreTotal,
+    fibreTargetG: profile.fibreTargetG,
+    percentFibre: profile.fibreTargetG > 0 ? Math.min(100, Math.round((fibreTotal / profile.fibreTargetG) * 100)) : 0,
   };
 }
 

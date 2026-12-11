@@ -526,6 +526,13 @@ export const DashboardView: React.FC = () => {
                   pct: nutrition.percentFat,
                   bar: 'bg-[#7A6B8E]',
                 },
+                {
+                  name: 'Fibre',
+                  val: nutrition.fibreG,
+                  target: profile.fibreTargetG,
+                  pct: nutrition.percentFibre,
+                  bar: 'bg-[#8AA14B]',
+                },
               ].map((m) => (
                 <div key={m.name} className="space-y-1">
                   <div className="flex justify-between text-xs">

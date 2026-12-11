@@ -32,3 +32,10 @@ test('plural and spelling variants work', () => {
 test('gibberish returns nothing', () => {
   assert.deepEqual(searchFoods('zzqxjk', 5), []);
 });
+
+test('fibre data is carried for generic and curated foods', () => {
+  const lentils = searchFoods('lentils', 20).find((f) => (f.fibrePer100g ?? 0) > 3);
+  assert.ok(lentils, 'a lentil entry should have fibre');
+  const oats = getAllSearchableFoods().find((f) => f.id === 'wf-oats');
+  assert.equal(oats?.fibrePer100g, 10.1);
+});

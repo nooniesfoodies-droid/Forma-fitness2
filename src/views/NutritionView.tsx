@@ -84,10 +84,12 @@ export const NutritionView: React.FC<{ initialTab?: NutritionTab }> = ({ initial
   const [draftProPer100, setDraftProPer100] = useState<number | null>(null);
   const [draftCarbPer100, setDraftCarbPer100] = useState<number | null>(null);
   const [draftFatPer100, setDraftFatPer100] = useState<number | null>(null);
+  const [draftFibrePer100, setDraftFibrePer100] = useState<number | null>(null);
   const [draftCalories, setDraftCalories] = useState('');
   const [draftProtein, setDraftProtein] = useState('');
   const [draftCarbs, setDraftCarbs] = useState('');
   const [draftFat, setDraftFat] = useState('');
+  const [draftFibre, setDraftFibre] = useState('');
   const [draftSource, setDraftSource] = useState<FoodLogEntry['source']>('manual');
   const [draftEstimated, setDraftEstimated] = useState(true);
   const [draftPhoto, setDraftPhoto] = useState<string | undefined>(undefined);
@@ -193,6 +195,7 @@ export const NutritionView: React.FC<{ initialTab?: NutritionTab }> = ({ initial
     pro100: number;
     carb100: number;
     fat100: number;
+    fibre100?: number;
     source: FoodLogEntry['source'];
     estimated: boolean;
   }) => {
@@ -208,6 +211,8 @@ export const NutritionView: React.FC<{ initialTab?: NutritionTab }> = ({ initial
     setDraftProtein(String(round1(params.pro100 * factor)));
     setDraftCarbs(String(round1(params.carb100 * factor)));
     setDraftFat(String(round1(params.fat100 * factor)));
+    setDraftFibrePer100(params.fibre100 ?? null);
+    setDraftFibre(params.fibre100 != null ? String(round1(params.fibre100 * factor)) : '');
     setDraftSource(params.source);
     setDraftEstimated(params.estimated);
     setFormError(null);
@@ -235,6 +240,7 @@ export const NutritionView: React.FC<{ initialTab?: NutritionTab }> = ({ initial
       setDraftProtein(String(round1(draftProPer100 * f)));
       setDraftCarbs(String(round1(draftCarbPer100 * f)));
       setDraftFat(String(round1(draftFatPer100 * f)));
+      if (draftFibrePer100 !== null) setDraftFibre(String(round1(draftFibrePer100 * f)));
     }
   };
 
@@ -277,6 +283,7 @@ export const NutritionView: React.FC<{ initialTab?: NutritionTab }> = ({ initial
           pro100: product.proteinPer100g,
           carb100: product.carbsPer100g,
           fat100: product.fatPer100g,
+          fibre100: product.fibrePer100g,
           source: 'open_food_facts',
           estimated: false,
         });
@@ -376,6 +383,7 @@ export const NutritionView: React.FC<{ initialTab?: NutritionTab }> = ({ initial
         proteinG: payload.totals.proteinG,
         carbsG: payload.totals.carbsG,
         fatG: payload.totals.fatG,
+        fibreG: payload.totals.fibreG,
         isEstimated: true,
         mealBreakdown: payload.breakdown,
       });
@@ -390,6 +398,7 @@ export const NutritionView: React.FC<{ initialTab?: NutritionTab }> = ({ initial
         proteinG: payload.totals.proteinG,
         carbsG: payload.totals.carbsG,
         fatG: payload.totals.fatG,
+        fibreG: payload.totals.fibreG,
         source: 'whole_food_db',
         isEstimated: true,
         photoDataUrl: keepThumb ? scanThumbnailUrl : undefined,
@@ -417,6 +426,7 @@ export const NutritionView: React.FC<{ initialTab?: NutritionTab }> = ({ initial
       proteinG: payload.totals.proteinG,
       carbsG: payload.totals.carbsG,
       fatG: payload.totals.fatG,
+      fibreG: payload.totals.fibreG,
       isFavourite: true,
       notes: `${payload.breakdown.components.length} ingredients`,
       mealBreakdown: payload.breakdown,
@@ -431,6 +441,7 @@ export const NutritionView: React.FC<{ initialTab?: NutritionTab }> = ({ initial
     const proteinG = Number(draftProtein || 0);
     const carbsG = Number(draftCarbs || 0);
     const fatG = Number(draftFat || 0);
+    const fibreG = Math.max(0, Number(draftFibre || 0) || 0);
 
     if (!cleanName) {
       setFormError('Enter a food or meal name before saving.');
@@ -455,6 +466,7 @@ export const NutritionView: React.FC<{ initialTab?: NutritionTab }> = ({ initial
       proteinG: round1(proteinG),
       carbsG: round1(carbsG),
       fatG: round1(fatG),
+      fibreG: round1(fibreG),
       source: draftSource,
       isEstimated: draftEstimated,
       photoDataUrl: draftPhoto,
@@ -469,6 +481,7 @@ export const NutritionView: React.FC<{ initialTab?: NutritionTab }> = ({ initial
         proteinG: round1(proteinG),
         carbsG: round1(carbsG),
         fatG: round1(fatG),
+        fibreG: round1(fibreG),
         isFavourite: true,
       });
     }
@@ -481,6 +494,8 @@ export const NutritionView: React.FC<{ initialTab?: NutritionTab }> = ({ initial
     setDraftProPer100(null);
     setDraftCarbPer100(null);
     setDraftFatPer100(null);
+    setDraftFibrePer100(null);
+    setDraftFibre('');
     setDraftCalories('');
     setDraftProtein('');
     setDraftCarbs('');
@@ -581,7 +596,7 @@ export const NutritionView: React.FC<{ initialTab?: NutritionTab }> = ({ initial
             Edit Calorie &amp; Macro Targets
           </button>
         </div>
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
           {[
             {
               title: 'Calories',
@@ -613,6 +628,16 @@ export const NutritionView: React.FC<{ initialTab?: NutritionTab }> = ({ initial
               remaining: `${Math.max(0, summary.remaining.fatG)} g left`,
               pct: summary.percentFat,
               bar: 'bg-[#7A6B8E]',
+            },
+            {
+              title: 'Fibre',
+              consumed: `${summary.fibreG} g`,
+              remaining:
+                summary.fibreG >= summary.fibreTargetG
+                  ? 'target reached'
+                  : `${round1(summary.fibreTargetG - summary.fibreG)} g to go`,
+              pct: summary.percentFibre,
+              bar: 'bg-[#8AA14B]',
             },
           ].map((stat) => (
             <div key={stat.title} className="space-y-2">
@@ -694,6 +719,7 @@ export const NutritionView: React.FC<{ initialTab?: NutritionTab }> = ({ initial
                             <div className="text-xs text-[#6B7280] dark:text-[#9CA3AF] font-mono tabular-nums mt-0.5">
                               {item.grams} g · {item.calories} kcal · P {item.proteinG}g · C{' '}
                               {item.carbsG}g · F {item.fatG}g
+                              {item.fibreG ? ` · Fibre ${item.fibreG}g` : ''}
                               {item.isEstimated ? ' · Est.' : ''}
                             </div>
                           </div>
@@ -712,6 +738,7 @@ export const NutritionView: React.FC<{ initialTab?: NutritionTab }> = ({ initial
                                 proteinG: item.proteinG,
                                 carbsG: item.carbsG,
                                 fatG: item.fatG,
+                                fibreG: item.fibreG,
                                 isFavourite: true,
                               })
                             }
@@ -792,6 +819,7 @@ export const NutritionView: React.FC<{ initialTab?: NutritionTab }> = ({ initial
                         setDraftProPer100(null);
                         setDraftCarbPer100(null);
                         setDraftFatPer100(null);
+                        setDraftFibrePer100(null);
                         setDraftSource('manual');
                         setDraftEstimated(true);
                       }
@@ -859,6 +887,7 @@ export const NutritionView: React.FC<{ initialTab?: NutritionTab }> = ({ initial
                           pro100: item.proteinPer100g,
                           carb100: item.carbsPer100g,
                           fat100: item.fatPer100g,
+                          fibre100: item.fibrePer100g,
                           source: 'whole_food_db',
                           estimated: false,
                         })
@@ -901,6 +930,7 @@ export const NutritionView: React.FC<{ initialTab?: NutritionTab }> = ({ initial
                               pro100: p.proteinPer100g,
                               carb100: p.carbsPer100g,
                               fat100: p.fatPer100g,
+                              fibre100: p.fibrePer100g,
                               source: 'open_food_facts',
                               estimated: false,
                             })
@@ -995,6 +1025,7 @@ export const NutritionView: React.FC<{ initialTab?: NutritionTab }> = ({ initial
                           pro100: p.proteinPer100g,
                           carb100: p.carbsPer100g,
                           fat100: p.fatPer100g,
+                          fibre100: p.fibrePer100g,
                           source: 'open_food_facts',
                           estimated: false,
                         })
@@ -1108,7 +1139,7 @@ export const NutritionView: React.FC<{ initialTab?: NutritionTab }> = ({ initial
               </div>
             </div>
 
-            <div className="grid grid-cols-3 gap-2.5">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
               <div>
                 <label htmlFor="food-pro-input" className="block text-xs font-medium mb-1">
                   Protein (g)
@@ -1150,6 +1181,21 @@ export const NutritionView: React.FC<{ initialTab?: NutritionTab }> = ({ initial
                   step="0.1"
                   value={draftFat}
                   onChange={(e) => setDraftFat(e.target.value)}
+                  placeholder="0"
+                  className="w-full rounded-xl border border-[#E6E3DD] dark:border-[#262A34] bg-[#FAF9F7] dark:bg-[#0F1115] px-2.5 py-2 text-sm font-mono tabular-nums"
+                />
+              </div>
+              <div>
+                <label htmlFor="food-fibre-input" className="block text-xs font-medium mb-1">
+                  Fibre (g)
+                </label>
+                <input
+                  id="food-fibre-input"
+                  type="number"
+                  min="0"
+                  step="0.1"
+                  value={draftFibre}
+                  onChange={(e) => setDraftFibre(e.target.value)}
                   placeholder="0"
                   className="w-full rounded-xl border border-[#E6E3DD] dark:border-[#262A34] bg-[#FAF9F7] dark:bg-[#0F1115] px-2.5 py-2 text-sm font-mono tabular-nums"
                 />
@@ -1242,7 +1288,7 @@ export const NutritionView: React.FC<{ initialTab?: NutritionTab }> = ({ initial
                   <div className="text-sm font-semibold">{tpl.name}</div>
                   <div className="text-xs text-[#6B7280] dark:text-[#9CA3AF] font-mono tabular-nums mt-0.5">
                     {tpl.defaultMealType} · {tpl.grams}g · {tpl.calories} kcal · P {tpl.proteinG}g · C{' '}
-                    {tpl.carbsG}g · F {tpl.fatG}g
+                    {tpl.carbsG}g · F {tpl.fatG}g{tpl.fibreG ? ` · Fibre ${tpl.fibreG}g` : ''}
                   </div>
                   {tpl.notes && (
                     <p className="text-xs text-[#6B7280] dark:text-[#9CA3AF] mt-1">{tpl.notes}</p>
@@ -1272,6 +1318,7 @@ export const NutritionView: React.FC<{ initialTab?: NutritionTab }> = ({ initial
                         proteinG: tpl.proteinG,
                         carbsG: tpl.carbsG,
                         fatG: tpl.fatG,
+                        fibreG: tpl.fibreG,
                         source: 'saved_meal',
                         isEstimated: Boolean(tpl.mealBreakdown?.isAiScan),
                         mealBreakdown: tpl.mealBreakdown,
@@ -1416,7 +1463,7 @@ export const NutritionView: React.FC<{ initialTab?: NutritionTab }> = ({ initial
                   />
                 </div>
               </div>
-              <div className="grid grid-cols-3 gap-2">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                 <div>
                   <label htmlFor="edit-food-p" className="block text-xs font-medium mb-1">
                     Protein (g)
@@ -1465,6 +1512,22 @@ export const NutritionView: React.FC<{ initialTab?: NutritionTab }> = ({ initial
                     className="w-full rounded-xl border border-[#E6E3DD] dark:border-[#262A34] bg-[#FAF9F7] dark:bg-[#0F1115] px-2.5 py-2 text-sm font-mono"
                   />
                 </div>
+                <div>
+                  <label htmlFor="edit-food-fibre" className="block text-xs font-medium mb-1">
+                    Fibre (g)
+                  </label>
+                  <input
+                    id="edit-food-fibre"
+                    type="number"
+                    min="0"
+                    step="0.1"
+                    value={editingEntry.fibreG ?? 0}
+                    onChange={(e) =>
+                      setEditingEntry({ ...editingEntry, fibreG: Number(e.target.value) || 0 })
+                    }
+                    className="w-full rounded-xl border border-[#E6E3DD] dark:border-[#262A34] bg-[#FAF9F7] dark:bg-[#0F1115] px-2.5 py-2 text-sm font-mono"
+                  />
+                </div>
               </div>
             </div>
             {editError && (
@@ -1497,6 +1560,7 @@ export const NutritionView: React.FC<{ initialTab?: NutritionTab }> = ({ initial
                     proteinG: round1(Math.max(0, editingEntry.proteinG)),
                     carbsG: round1(Math.max(0, editingEntry.carbsG)),
                     fatG: round1(Math.max(0, editingEntry.fatG)),
+                    fibreG: round1(Math.max(0, editingEntry.fibreG ?? 0)),
                   });
                   setEditError(null);
                   setEditingEntry(null);

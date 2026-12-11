@@ -455,7 +455,7 @@ export const MealScanModal: React.FC<MealScanModalProps> = ({
                         <span className="font-bold text-[#18191B] dark:text-white">
                           {nut.calories} kcal
                         </span>{' '}
-                        · P {nut.proteinG}g · C {nut.carbsG}g · F {nut.fatG}g
+                        · P {nut.proteinG}g · C {nut.carbsG}g · F {nut.fatG}g · Fibre {nut.fibreG}g
                       </>
                     ) : (
                       <span>Excluded until matched</span>
@@ -595,7 +595,7 @@ export const MealScanModal: React.FC<MealScanModalProps> = ({
               <div className="text-base sm:text-lg font-bold font-mono tabular-nums">
                 {totals.calories} kcal{' '}
                 <span className="text-xs font-normal text-[#6B7280] dark:text-[#9CA3AF]">
-                  · P {totals.proteinG}g · C {totals.carbsG}g · F {totals.fatG}g
+                  · P {totals.proteinG}g · C {totals.carbsG}g · F {totals.fatG}g · Fibre {totals.fibreG}g
                 </span>
               </div>
             </div>

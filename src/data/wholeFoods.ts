@@ -1,6 +1,6 @@
 import type { WholeFoodItem } from '../types/fitness';
 
-export const WHOLE_FOOD_LIBRARY: WholeFoodItem[] = [
+const BASE_LIBRARY: WholeFoodItem[] = [
   { id: 'wf-chicken-breast', name: 'Chicken Breast (cooked, skinless)', category: 'Protein', caloriesPer100g: 165, proteinPer100g: 31, carbsPer100g: 0, fatPer100g: 3.6, commonServingG: 140, commonServingLabel: '1 medium fillet (140g)' },
   { id: 'wf-salmon', name: 'Atlantic Salmon (baked)', category: 'Protein', caloriesPer100g: 206, proteinPer100g: 22.1, carbsPer100g: 0, fatPer100g: 12.4, commonServingG: 130, commonServingLabel: '1 fillet (130g)' },
   { id: 'wf-turkey-mince', name: 'Lean Turkey Mince (5% fat, cooked)', category: 'Protein', caloriesPer100g: 149, proteinPer100g: 27.4, carbsPer100g: 0, fatPer100g: 3.8, commonServingG: 125, commonServingLabel: '1 portion (125g)' },
@@ -42,3 +42,21 @@ export const WHOLE_FOOD_LIBRARY: WholeFoodItem[] = [
   { id: 'wf-rapeseed-oil', name: 'Rapeseed / Vegetable Oil', category: 'Fats & Nuts', caloriesPer100g: 884, proteinPer100g: 0, carbsPer100g: 0, fatPer100g: 100, commonServingG: 9, commonServingLabel: '2 tsp (9g)' },
   { id: 'wf-spray-oil', name: 'Cooking Spray Oil (low-cal)', category: 'Fats & Nuts', caloriesPer100g: 150, proteinPer100g: 0, carbsPer100g: 0, fatPer100g: 16, commonServingG: 2, commonServingLabel: '5 sprays (~2g)' },
 ];
+
+/** Dietary fibre per 100 g (USDA FoodData Central typical values) for the curated foods. */
+const FIBRE_PER_100G: Record<string, number> = {
+  'wf-chicken-breast': 0, 'wf-salmon': 0, 'wf-turkey-mince': 0, 'wf-eggs': 0, 'wf-egg-whites': 0,
+  'wf-tuna': 0, 'wf-tofu': 2.3, 'wf-whey': 0, 'wf-greek-yogurt': 0, 'wf-cottage-cheese': 0,
+  'wf-skyr': 0, 'wf-milk-semi': 0, 'wf-oats': 10.1, 'wf-basmati-cooked': 0.4, 'wf-quinoa-cooked': 2.8,
+  'wf-sweet-potato': 3.3, 'wf-sourdough': 2.4, 'wf-lentils-cooked': 7.9, 'wf-chickpeas': 7.6,
+  'wf-banana': 2.6, 'wf-blueberries': 2.4, 'wf-strawberries': 2, 'wf-apple': 2.4, 'wf-broccoli': 3.3,
+  'wf-spinach': 2.2, 'wf-avocado': 6.7, 'wf-olive-oil': 0, 'wf-almonds': 12.5, 'wf-peanut-butter': 6,
+  'wf-chia': 34.4, 'wf-eggs-omelette': 0, 'wf-ham': 0, 'wf-cheddar': 0, 'wf-white-rice-cooked': 0.4,
+  'wf-pasta-cooked': 1.8, 'wf-potato-boiled': 1.8, 'wf-potato-pan-fried': 2.2, 'wf-butter': 0,
+  'wf-rapeseed-oil': 0, 'wf-spray-oil': 0,
+};
+
+export const WHOLE_FOOD_LIBRARY: WholeFoodItem[] = BASE_LIBRARY.map((item) => ({
+  ...item,
+  fibrePer100g: FIBRE_PER_100G[item.id],
+}));

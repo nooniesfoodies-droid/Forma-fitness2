@@ -22,7 +22,7 @@ const updateSW = registerSW({
   onRegisteredSW(_url, reg) {
     if (!reg) return;
     const check = () => {
-      if (navigator.onLine) reg.update().catch(() => {});
+      reg.update().catch(() => {});
     };
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible') check();

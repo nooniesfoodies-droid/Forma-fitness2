@@ -194,7 +194,7 @@ export async function analyzeMealPhotoWithGemini(
 
       // Fall back to Open Food Facts when online
       let offMatch = null;
-      if (typeof navigator === 'undefined' || navigator.onLine) {
+      if (true) {
         try {
           const results = await searchOpenFoodFacts(comp.searchTerm || comp.name);
           if (results.length > 0) {

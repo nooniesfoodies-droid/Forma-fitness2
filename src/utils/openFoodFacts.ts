@@ -50,7 +50,14 @@ export async function searchOpenFoodFacts(query: string): Promise<OpenFoodFactsP
     trimmed,
   )}&search_simple=1&action=process&json=1&page_size=12&fields=code,product_name,product_name_en,brands,serving_size,nutriments`;
 
-  const res = await fetch(url);
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 10000);
+  let res: Response;
+  try {
+    res = await fetch(url, { signal: ctrl.signal });
+  } finally {
+    clearTimeout(timer);
+  }
   if (!res.ok) {
     throw new Error(`Open Food Facts returned ${res.status}`);
   }

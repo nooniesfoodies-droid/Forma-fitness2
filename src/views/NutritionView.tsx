@@ -101,7 +101,7 @@ export const NutritionView: React.FC<{ initialTab?: NutritionTab }> = ({ initial
   // AI Photo Meal Scan state
   const scanFileInputRef = useRef<HTMLInputElement | null>(null);
   const [isOnline, setIsOnline] = useState<boolean>(() =>
-    typeof navigator === 'undefined' ? true : navigator.onLine,
+    true,
   );
   const [showMissingKeyModal, setShowMissingKeyModal] = useState(false);
   const [showPrivacyNoticeModal, setShowPrivacyNoticeModal] = useState(false);
@@ -116,9 +116,42 @@ export const NutritionView: React.FC<{ initialTab?: NutritionTab }> = ({ initial
     editingEntryId?: string;
   } | null>(null);
 
+  // Unified search: online packaged-food results load beside the built-in database
+  const [onlineHits, setOnlineHits] = useState<OpenFoodFactsProduct[]>([]);
+  const [onlineLoading, setOnlineLoading] = useState(false);
+  const [onlineFailed, setOnlineFailed] = useState(false);
+  useEffect(() => {
+    const q = wholeQuery.trim();
+    setOnlineFailed(false);
+    if (q.length < 3 || addMode !== 'whole') {
+      setOnlineHits([]);
+      setOnlineLoading(false);
+      return;
+    }
+    let cancelled = false;
+    setOnlineLoading(true);
+    const t = setTimeout(async () => {
+      try {
+        const items = await searchOpenFoodFacts(q);
+        if (!cancelled) setOnlineHits(items.slice(0, 15));
+      } catch {
+        if (!cancelled) {
+          setOnlineHits([]);
+          setOnlineFailed(true);
+        }
+      } finally {
+        if (!cancelled) setOnlineLoading(false);
+      }
+    }, 600);
+    return () => {
+      cancelled = true;
+      clearTimeout(t);
+    };
+  }, [wholeQuery, addMode]);
+
   useEffect(() => {
     const onOnline = () => setIsOnline(true);
-    const onOffline = () => setIsOnline(false);
+    const onOffline = () => setIsOnline(true);
     window.addEventListener('online', onOnline);
     window.addEventListener('offline', onOffline);
     return () => {
@@ -264,7 +297,6 @@ export const NutritionView: React.FC<{ initialTab?: NutritionTab }> = ({ initial
   };
 
   const triggerMealScanPicker = () => {
-    if (!isOnline) return;
     if (!geminiApiKey.trim()) {
       setShowMissingKeyModal(true);
       return;
@@ -507,12 +539,11 @@ export const NutritionView: React.FC<{ initialTab?: NutritionTab }> = ({ initial
           />
           <button
             type="button"
-            disabled={!isOnline}
             onClick={triggerMealScanPicker}
             className="inline-flex items-center gap-1.5 rounded-xl border border-[#2E6F5E]/40 dark:border-[#4BA38B]/40 bg-white dark:bg-[#171A21] px-3.5 py-2.5 text-xs font-semibold text-[#2E6F5E] dark:text-[#4BA38B] hover:bg-[#2E6F5E]/5 disabled:opacity-55 disabled:cursor-not-allowed transition-colors min-h-[42px]"
           >
-            {isOnline ? <Camera className="w-4 h-4" /> : <WifiOff className="w-4 h-4" />}
-            {isOnline ? 'Scan meal with camera' : 'Scan meal · Needs internet'}
+            <Camera className="w-4 h-4" />
+            Scan meal with camera
           </button>
 
           <button
@@ -737,8 +768,8 @@ export const NutritionView: React.FC<{ initialTab?: NutritionTab }> = ({ initial
               <div className="inline-flex flex-wrap max-w-full rounded-xl bg-[#EFECE6] dark:bg-[#0F1115] p-1 gap-0.5">
                 {(
                   [
-                    ['whole', 'Search foods & drinks'],
-                    ['off', 'Packaged / Barcode'],
+                    ['whole', 'Search all foods'],
+                    ['off', 'Barcode'],
                     ['manual', 'Manual'],
                   ] as [AddMode, string][]
                 ).map(([m, lbl]) => (
@@ -803,21 +834,8 @@ export const NutritionView: React.FC<{ initialTab?: NutritionTab }> = ({ initial
                 </div>
                 {filteredWholeFoods.length === 0 && (
                   <p className="text-xs text-[#6B7280] dark:text-[#9CA3AF] py-2">
-                    Nothing found for “{wholeQuery}”. Try a simpler word, or search packaged products online below.
+                    Nothing found in the built-in database for “{wholeQuery}”.{onlineLoading ? ' Checking online products…' : ''}
                   </p>
-                )}
-                {wholeQuery.trim() && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setOffQuery(wholeQuery);
-                      setAddMode('off');
-                      void handleOffSearch({ preventDefault() {} } as React.FormEvent);
-                    }}
-                    className="w-full rounded-xl border border-[#2E6F5E]/40 px-3 py-2.5 text-xs font-semibold text-[#2E6F5E] dark:text-[#4BA38B] min-h-[42px]"
-                  >
-                    Not here? Search packaged products online for “{wholeQuery}”
-                  </button>
                 )}
                 <div className="max-h-96 overflow-y-auto divide-y divide-[#E6E3DD] dark:divide-[#262A34]">
                   {filteredWholeFoods.map((item) => (
@@ -850,6 +868,48 @@ export const NutritionView: React.FC<{ initialTab?: NutritionTab }> = ({ initial
                     </button>
                   ))}
                 </div>
+                {wholeQuery.trim().length >= 3 && (
+                  <div className="space-y-1">
+                    <div className="text-[11px] font-semibold uppercase tracking-wide text-[#6B7280] dark:text-[#9CA3AF]">
+                      Packaged products (online){onlineLoading ? ' · searching…' : ''}
+                    </div>
+                    {onlineFailed && (
+                      <p className="text-xs text-[#6B7280] dark:text-[#9CA3AF]">
+                        Online products couldn&apos;t be reached just now. Built-in results above still work.
+                      </p>
+                    )}
+                    <div className="max-h-72 overflow-y-auto divide-y divide-[#E6E3DD] dark:divide-[#262A34]">
+                      {onlineHits.map((p, idx) => (
+                        <button
+                          key={`${p.barcode}-${idx}`}
+                          type="button"
+                          onClick={() =>
+                            applyPer100Base({
+                              name: p.name,
+                              brand: p.brand,
+                              grams: 100,
+                              cal100: p.caloriesPer100g,
+                              pro100: p.proteinPer100g,
+                              carb100: p.carbsPer100g,
+                              fat100: p.fatPer100g,
+                              source: 'open_food_facts',
+                              estimated: false,
+                            })
+                          }
+                          className="w-full text-left py-3 px-2 hover:bg-[#FAF9F7] dark:hover:bg-[#1F242E] flex items-center justify-between gap-3"
+                        >
+                          <div className="min-w-0">
+                            <div className="text-sm font-medium truncate">{p.name}</div>
+                            <div className="text-xs text-[#6B7280] dark:text-[#9CA3AF] truncate">
+                              {p.brand} · P {p.proteinPer100g}g · C {p.carbsPer100g}g · F {p.fatPer100g}g per 100g
+                            </div>
+                          </div>
+                          <span className="text-xs font-mono tabular-nums whitespace-nowrap">{p.caloriesPer100g} kcal</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
                 <p className="text-[10px] text-[#9CA3AF]">{FOOD_DATA_ATTRIBUTION}</p>
               </div>
             )}

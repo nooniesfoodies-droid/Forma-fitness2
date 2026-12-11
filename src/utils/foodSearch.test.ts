@@ -1,32 +1,34 @@
-import { describe, expect, test } from 'bun:test';
+import assert from 'node:assert/strict';
+import test from 'node:test';
 import { getAllSearchableFoods, searchFoods } from './foodSearch';
 
-describe('food search', () => {
-  test('database is large and includes drinks', () => {
-    const all = getAllSearchableFoods();
-    expect(all.length).toBeGreaterThan(5000);
-    expect(all.filter((f) => f.isDrink).length).toBeGreaterThan(300);
-  });
+test('database is large and includes drinks', () => {
+  const all = getAllSearchableFoods();
+  assert.ok(all.length > 5000);
+  assert.ok(all.filter((f) => f.isDrink).length > 300);
+});
 
-  test.each([
-    ['orange juice', /orange juice/i],
-    ['apple juice', /apple juice/i],
-    ['latte', /latte/i],
-    ['beer', /beer/i],
-    ['oat milk', /oat milk/i],
-    ['coke', /cola/i],
-  ])('finds %s', (q, re) => {
+const cases: [string, RegExp][] = [
+  ['orange juice', /orange juice/i],
+  ['apple juice', /apple juice/i],
+  ['latte', /latte/i],
+  ['beer', /beer/i],
+  ['oat milk', /oat milk/i],
+  ['coke', /cola/i],
+];
+for (const [q, re] of cases) {
+  test(`finds ${q}`, () => {
     const r = searchFoods(q, 3);
-    expect(r.length).toBeGreaterThan(0);
-    expect(re.test(r[0].name)).toBe(true);
+    assert.ok(r.length > 0);
+    assert.ok(re.test(r[0].name));
   });
+}
 
-  test('plural and spelling variants work', () => {
-    expect(searchFoods('bananas', 3).some((f) => /banana/i.test(f.name))).toBe(true);
-    expect(searchFoods('yoghurt', 3).some((f) => /yogurt/i.test(f.name))).toBe(true);
-  });
+test('plural and spelling variants work', () => {
+  assert.ok(searchFoods('bananas', 3).some((f) => /banana/i.test(f.name)));
+  assert.ok(searchFoods('yoghurt', 3).some((f) => /yogurt/i.test(f.name)));
+});
 
-  test('gibberish returns nothing', () => {
-    expect(searchFoods('zzqxjk', 5)).toEqual([]);
-  });
+test('gibberish returns nothing', () => {
+  assert.deepEqual(searchFoods('zzqxjk', 5), []);
 });

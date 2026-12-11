@@ -61,10 +61,15 @@ export async function testGeminiApiKey(
   }
   try {
     const ai = new GoogleGenAI({ apiKey: trimmed });
-    const response = await ai.models.generateContent({
-      model: MEAL_SCAN_MODEL,
-      contents: 'Reply with the single word OK.',
-    });
+    const response = await Promise.race([
+      ai.models.generateContent({
+        model: MEAL_SCAN_MODEL,
+        contents: 'Reply with the single word OK.',
+      }),
+      new Promise<never>((_, reject) =>
+        setTimeout(() => reject(new Error('Gemini did not answer within 20 seconds. Check your internet connection and try again.')), 20000),
+      ),
+    ]);
     const text = (response.text ?? '').trim();
     if (!text) {
       return { ok: true, message: 'API key connected to Gemini.' };

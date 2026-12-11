@@ -1601,6 +1601,7 @@ export const SettingsView: React.FC = () => {
           <section className="rounded-3xl border border-[#E6E3DD] dark:border-[#262A34] bg-white dark:bg-[#171A21] p-5 space-y-3">
             <div className="flex items-center justify-between gap-2">
               <h3 className="text-base font-semibold">Local IndexedDB Backup</h3>
+              <p className="text-[11px] text-[#6B7280] dark:text-[#9CA3AF]">App version: {__APP_BUILD__} UTC</p>
               {backupStatusMsg && (
                 <span role="status" className="text-xs font-medium text-[#2E6F5E] dark:text-[#4BA38B]">
                   {backupStatusMsg}

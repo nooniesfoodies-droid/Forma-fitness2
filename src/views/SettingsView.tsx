@@ -1,3 +1,4 @@
+import { testGeminiApiKey } from '../utils/geminiVision';
 import React, { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
@@ -374,12 +375,16 @@ export const SettingsView: React.FC = () => {
     setTestingKey(true);
     setKeyTestStatus(null);
     try {
-      const { testGeminiApiKey } = await import('../utils/geminiVision');
       const res = await testGeminiApiKey(keyToTest);
       if (res.ok && geminiKeyInput.trim() !== geminiApiKey) {
         await updateGeminiApiKey(geminiKeyInput.trim());
       }
       setKeyTestStatus(res);
+    } catch (err) {
+      setKeyTestStatus({
+        ok: false,
+        message: `Could not test the key: ${err instanceof Error ? err.message : String(err)}`,
+      });
     } finally {
       setTestingKey(false);
     }

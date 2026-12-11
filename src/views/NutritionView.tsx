@@ -1,3 +1,4 @@
+import { analyzeMealPhotoWithGemini } from '../utils/geminiVision';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
@@ -289,7 +290,6 @@ export const NutritionView: React.FC = () => {
       }
       setScanThumbnailUrl(smallThumb);
 
-      const { analyzeMealPhotoWithGemini } = await import('../utils/geminiVision');
       const outcome = await analyzeMealPhotoWithGemini(geminiApiKey, compressed.dataUrl);
       if (!outcome.ok) {
         setScanErrorDetail(outcome.error);

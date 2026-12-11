@@ -67,9 +67,9 @@ export async function testGeminiApiKey(
     });
     const text = (response.text ?? '').trim();
     if (!text) {
-      return { ok: true, message: 'API key connected to Gemini 2.5 Flash.' };
+      return { ok: true, message: 'API key connected to Gemini.' };
     }
-    return { ok: true, message: 'Key verified with Gemini 2.5 Flash.' };
+    return { ok: true, message: 'Key works — meal scanning is ready.' };
   } catch (err) {
     return { ok: false, message: formatGeminiError(err) };
   }

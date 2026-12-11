@@ -9,6 +9,7 @@ import type {
   Sex,
   UserProfile,
   WaterLogEntry,
+  WeeklyCheckInRecord,
   WeightLogEntry,
   WorkoutSession,
 } from '../types/fitness';
@@ -105,7 +106,7 @@ export const FITNESS_GOAL_OPTIONS: FitnessGoalOption[] = [
   {
     value: 'body_recomposition',
     label: 'Body Recomposition',
-    description: 'Slight deficit (~10%) with elevated protein to gradually reduce fat and build strength.',
+    description: 'Mild deficit (~10%) with elevated protein to gradually reduce fat and build strength.',
   },
   {
     value: 'muscle_gain',
@@ -157,26 +158,85 @@ export interface ProfileValidationResult {
     | 'targetWeightKg'
     | 'bodyFatPct'
     | 'weeklyTrainingDays'
-    | 'weightChangeRateKgPerWeek',
+    | 'targetLossRatePctPerWeek'
+    | 'proteinPerKgGoal',
     string
   >>;
   warnings: string[];
 }
 
-export interface TimeframeEstimate {
+export interface WeightTrendPoint {
+  date: string;
+  rawWeightKg: number;
+  trendWeightKg: number;
+}
+
+export interface WeightTrendResult {
+  trendWeightKg: number;
+  latestRawWeightKg: number;
+  method: 'ema' | 'rolling_7d' | 'baseline';
+  sampleCount: number;
+  series: WeightTrendPoint[];
+}
+
+export interface AdaptiveTdeeResult {
+  formulaTdee: number;
+  observedTdee: number | null;
+  blendedTdee: number;
+  observedBlendRatio: number; // 0 when locked, 0.5..0.8 when unlocked
+  isUnlocked: boolean;
+  validFoodDays: number;
+  weighInsCount: number;
+  spanDaysInclusive: number;
+  avgDailyCalories: number | null;
+  trendDeltaKg: number | null;
+  clampedBy100: boolean;
+  unlockRequirementText: string;
+}
+
+export interface RealisticProjectionResult {
   status: 'loss' | 'gain' | 'maintain' | 'reached' | 'mismatch';
   deltaKg: number;
-  effectiveWeeklyChangeKg: number;
-  estimatedWeeks: number | null;
-  estimatedMonths: number | null;
-  projectedDateIso: string | null;
+  weeklyRatePct: number;
+  weeklyRateKg: number;
+  optimisticWeeks: number | null;
+  realisticWeeks: number | null;
+  conservativeWeeks: number | null;
+  optimisticDateIso: string | null;
+  conservativeDateIso: string | null;
+  projectedWeightAt6MonthsKg: number;
+  sixMonthGoalStatus: 'on_track' | 'ahead' | 'behind' | 'reached' | 'maintain' | 'mismatch';
+  sixMonthStatusLabel: string;
+  maintenanceWeeksIncluded: number;
   summaryText: string;
   approximationNote: string;
+}
+
+export interface WeeklyCheckInEvaluation {
+  isDue: boolean;
+  weekKey: string;
+  nextCheckInDateIso: string;
+  trendWeightKg: number;
+  weeklyDeltaKg: number;
+  weeklyLossPct: number;
+  avgDailyCalories7d: number;
+  avgDailyProtein7d: number;
+  validFoodDaysWeek1: number;
+  validFoodDaysWeek2: number;
+  lowIntakeBelowFloor: boolean;
+  lowIntakeMessage: string | null;
+  recommendedCalories: number;
+  adjustmentKcal: number;
+  reason: string;
+  shouldOfferMaintenanceWeek: boolean;
+  isMaintenanceWeekActive: boolean;
+  checkInRecord: WeeklyCheckInRecord;
 }
 
 export interface ComprehensivePlanResult {
   calculatedAge: number;
   validation: ProfileValidationResult;
+  effectiveWeightKg: number;
   bmi: BmiResult;
   bmrMifflin: number;
   bmrKatchMcArdle: KatchMcArdleResult | null;
@@ -184,6 +244,10 @@ export interface ComprehensivePlanResult {
   activeBmrFormula: 'Mifflin–St Jeor' | 'Katch–McArdle';
   activityMultiplier: number;
   tdee: number;
+  formulaTdee: number;
+  adaptiveTdee: AdaptiveTdeeResult;
+  targetLossRatePctPerWeek: number;
+  targetLossRateKgPerWeek: number;
   recommendedCalories: number;
   minSafeCalories: number;
   safetyFloorApplied: boolean;
@@ -191,11 +255,16 @@ export interface ComprehensivePlanResult {
   macros: MacroDistributionResult;
   recommendedFibreG: number;
   recommendedWaterMl: number;
-  timeframe: TimeframeEstimate;
+  timeframe: RealisticProjectionResult;
+  isMaintenanceWeekActive: boolean;
 }
 
 export function round1(val: number): number {
   return Math.round(val * 10) / 10;
+}
+
+export function round2(val: number): number {
+  return Math.round(val * 100) / 100;
 }
 
 export function formatDateISO(date: Date = new Date()): string {
@@ -225,6 +294,15 @@ export function getDayOfWeekFromISO(dateIso: string): DayOfWeek {
     'Saturday',
   ];
   return names[dt.getDay()];
+}
+
+export function getMondayOfWeekISO(dateIso: string): string {
+  const [y, m, d] = dateIso.split('-').map(Number);
+  const dt = new Date(y, m - 1, d);
+  const day = dt.getDay(); // 0 = Sun, 1 = Mon, ...
+  const diffToMon = day === 0 ? -6 : 1 - day;
+  dt.setDate(dt.getDate() + diffToMon);
+  return formatDateISO(dt);
 }
 
 export function daysBetweenISO(startIso: string, endIso: string): number {
@@ -280,7 +358,9 @@ export function inferActivityLevelFromMultiplier(mult?: number): ActivityLevel {
   return best.value;
 }
 
-export function formatTargetWeightLabel(profile: Pick<UserProfile, 'targetWeightKg' | 'targetWeightMinKg' | 'targetWeightMaxKg'>): string {
+export function formatTargetWeightLabel(
+  profile: Pick<UserProfile, 'targetWeightKg' | 'targetWeightMinKg' | 'targetWeightMaxKg'>,
+): string {
   const min = round1(profile.targetWeightMinKg);
   const max = round1(profile.targetWeightMaxKg);
   if (Math.abs(min - max) < 0.05) {
@@ -289,10 +369,125 @@ export function formatTargetWeightLabel(profile: Pick<UserProfile, 'targetWeight
   return `${min}–${max} kg`;
 }
 
+/**
+ * Computes smoothed trend weight from daily weigh-ins using Exponential Moving Average (alpha = 0.1).
+ * Falls back to a 7-day rolling average when fewer than 7 entries exist.
+ */
+export function calculateEmaTrendWeight(
+  logs: WeightLogEntry[],
+  fallbackWeightKg = 65,
+  anchorDateIso?: string,
+  alpha = 0.1,
+): WeightTrendResult {
+  const filtered = anchorDateIso
+    ? logs.filter((l) => l.date <= anchorDateIso && Number.isFinite(l.weightKg))
+    : logs.filter((l) => Number.isFinite(l.weightKg));
+
+  if (filtered.length === 0) {
+    const safeFallback = round1(fallbackWeightKg || 65);
+    return {
+      trendWeightKg: safeFallback,
+      latestRawWeightKg: safeFallback,
+      method: 'baseline',
+      sampleCount: 0,
+      series: [],
+    };
+  }
+
+  // Deduplicate same-day entries cleanly (keep average per day or latest sorted chronologically)
+  const byDate = new Map<string, number>();
+  const sorted = [...filtered].sort((a, b) => a.date.localeCompare(b.date));
+  for (const item of sorted) {
+    byDate.set(item.date, round1(item.weightKg));
+  }
+  const daily = Array.from(byDate.entries()).map(([date, weightKg]) => ({ date, weightKg }));
+
+  const latestRawWeightKg = daily[daily.length - 1].weightKg;
+
+  if (daily.length < 7) {
+    // 7-day rolling fallback for sparse/early entries
+    const series: WeightTrendPoint[] = daily.map((pt, idx) => {
+      const minIso = addDaysISO(pt.date, -6);
+      const windowPts = daily.slice(0, idx + 1).filter((p) => p.date >= minIso);
+      const avg = windowPts.reduce((s, p) => s + p.weightKg, 0) / windowPts.length;
+      return {
+        date: pt.date,
+        rawWeightKg: pt.weightKg,
+        trendWeightKg: round2(avg),
+      };
+    });
+    return {
+      trendWeightKg: round1(series[series.length - 1].trendWeightKg),
+      latestRawWeightKg,
+      method: 'rolling_7d',
+      sampleCount: daily.length,
+      series,
+    };
+  }
+
+  let ema = daily[0].weightKg;
+  const series: WeightTrendPoint[] = daily.map((pt, idx) => {
+    if (idx === 0) {
+      ema = pt.weightKg;
+    } else {
+      ema = ema + alpha * (pt.weightKg - ema);
+    }
+    return {
+      date: pt.date,
+      rawWeightKg: pt.weightKg,
+      trendWeightKg: round2(ema),
+    };
+  });
+
+  return {
+    trendWeightKg: round1(ema),
+    latestRawWeightKg,
+    method: 'ema',
+    sampleCount: daily.length,
+    series,
+  };
+}
+
+export function buildWeightTrendSeries(
+  logs: WeightLogEntry[],
+  fallbackWeightKg = 65,
+  anchorDateIso?: string,
+): WeightTrendPoint[] {
+  return calculateEmaTrendWeight(logs, fallbackWeightKg, anchorDateIso).series;
+}
+
+export function calculateRollingWeightAverage(
+  logs: WeightLogEntry[],
+  anchorDateIso: string,
+  windowDays: number,
+): number | null {
+  const minIso = addDaysISO(anchorDateIso, -(windowDays - 1));
+  const relevant = logs.filter((l) => l.date >= minIso && l.date <= anchorDateIso);
+  if (relevant.length === 0) return null;
+  const total = relevant.reduce((sum, l) => sum + l.weightKg, 0);
+  return round1(total / relevant.length);
+}
+
+export function calculateSafetyCalorieFloor(sex: Sex, activeBmr: number): number {
+  const baseSexFloor = sex === 'male' ? 1500 : 1200;
+  return Math.max(baseSexFloor, Math.round(activeBmr));
+}
+
+export function isMaintenanceWeekActiveOnDate(
+  profile: Pick<UserProfile, 'plannedMaintenanceWeeksEnabled' | 'activeMaintenanceWeekStart'>,
+  todayIso: string,
+): boolean {
+  if (!profile.plannedMaintenanceWeeksEnabled || !profile.activeMaintenanceWeekStart) {
+    return false;
+  }
+  const diff = daysBetweenISO(profile.activeMaintenanceWeekStart, todayIso);
+  return diff >= 0 && diff < 7;
+}
+
 export function normalizeProfile(
   raw: Partial<UserProfile> | undefined,
   referenceIso: string = formatDateISO(),
-  latestLoggedWeightKg?: number,
+  trendOrLatestWeightKg?: number,
 ): UserProfile {
   const fallbackAge =
     typeof raw?.age === 'number' && Number.isFinite(raw.age) && raw.age >= 18 && raw.age <= 100
@@ -315,9 +510,11 @@ export function normalizeProfile(
       ? round1(raw.startWeightKg)
       : 65.0;
   const currentWeightKg =
-    typeof raw?.currentWeightKg === 'number' && Number.isFinite(raw.currentWeightKg)
+    typeof trendOrLatestWeightKg === 'number' && Number.isFinite(trendOrLatestWeightKg)
+      ? round1(trendOrLatestWeightKg)
+      : typeof raw?.currentWeightKg === 'number' && Number.isFinite(raw.currentWeightKg)
       ? round1(raw.currentWeightKg)
-      : round1(latestLoggedWeightKg ?? startWeightKg);
+      : startWeightKg;
 
   const rawMin =
     typeof raw?.targetWeightMinKg === 'number' && Number.isFinite(raw.targetWeightMinKg)
@@ -364,12 +561,46 @@ export function normalizeProfile(
       ? Math.max(0, Math.min(7, Math.round(raw.weeklyTrainingDays)))
       : 5;
 
-  const defaultRate =
-    fitnessGoal === 'fat_loss' ? 0.5 : fitnessGoal === 'muscle_gain' ? 0.25 : 0;
-  const weightChangeRateKgPerWeek =
-    typeof raw?.weightChangeRateKgPerWeek === 'number' && Number.isFinite(raw.weightChangeRateKgPerWeek)
-      ? Math.max(0, Math.min(1.5, Math.round(raw.weightChangeRateKgPerWeek * 20) / 20))
-      : defaultRate;
+  // Migrate legacy weightChangeRateKgPerWeek to % of body weight per week cleanly
+  let targetLossRatePctPerWeek: number;
+  if (
+    typeof raw?.targetLossRatePctPerWeek === 'number' &&
+    Number.isFinite(raw.targetLossRatePctPerWeek)
+  ) {
+    targetLossRatePctPerWeek = round2(Math.max(0, Math.min(2.0, raw.targetLossRatePctPerWeek)));
+  } else if (
+    typeof raw?.weightChangeRateKgPerWeek === 'number' &&
+    Number.isFinite(raw.weightChangeRateKgPerWeek) &&
+    currentWeightKg > 0
+  ) {
+    if (fitnessGoal === 'fat_loss') {
+      const derivedPct = (raw.weightChangeRateKgPerWeek / currentWeightKg) * 100;
+      targetLossRatePctPerWeek = round2(Math.max(0.5, Math.min(1.0, derivedPct || 0.7)));
+    } else if (fitnessGoal === 'muscle_gain') {
+      targetLossRatePctPerWeek = round2(Math.max(0.1, Math.min(0.8, (raw.weightChangeRateKgPerWeek / currentWeightKg) * 100)));
+    } else {
+      targetLossRatePctPerWeek = fitnessGoal === 'body_recomposition' ? 0.35 : 0;
+    }
+  } else {
+    targetLossRatePctPerWeek =
+      fitnessGoal === 'fat_loss'
+        ? 0.7
+        : fitnessGoal === 'body_recomposition'
+        ? 0.35
+        : fitnessGoal === 'muscle_gain'
+        ? 0.35
+        : 0;
+  }
+
+  const derivedRateKgPerWeek = round2((targetLossRatePctPerWeek / 100) * currentWeightKg);
+
+  const proteinPerKgGoal =
+    typeof raw?.proteinPerKgGoal === 'number' && Number.isFinite(raw.proteinPerKgGoal)
+      ? round2(Math.max(1.8, Math.min(2.2, raw.proteinPerKgGoal)))
+      : 2.0;
+
+  const weeklyCheckInMode = raw?.weeklyCheckInMode === 'auto' ? 'auto' : 'ask';
+  const plannedMaintenanceWeeksEnabled = Boolean(raw?.plannedMaintenanceWeeksEnabled ?? false);
 
   const calorieTarget =
     typeof raw?.calorieTarget === 'number' && Number.isFinite(raw.calorieTarget)
@@ -378,15 +609,15 @@ export function normalizeProfile(
   const proteinTargetG =
     typeof raw?.proteinTargetG === 'number' && Number.isFinite(raw.proteinTargetG)
       ? Math.round(raw.proteinTargetG)
-      : 108;
+      : 105;
   const carbsTargetG =
     typeof raw?.carbsTargetG === 'number' && Number.isFinite(raw.carbsTargetG)
       ? Math.round(raw.carbsTargetG)
-      : 162;
+      : 155;
   const fatTargetG =
     typeof raw?.fatTargetG === 'number' && Number.isFinite(raw.fatTargetG)
       ? Math.round(raw.fatTargetG)
-      : 47;
+      : 45;
   const fibreTargetG =
     typeof raw?.fibreTargetG === 'number' && Number.isFinite(raw.fibreTargetG)
       ? Math.round(raw.fibreTargetG)
@@ -429,7 +660,27 @@ export function normalizeProfile(
     activityLevel,
     weeklyTrainingDays,
     fitnessGoal,
-    weightChangeRateKgPerWeek,
+    targetLossRatePctPerWeek,
+    weightChangeRateKgPerWeek: derivedRateKgPerWeek,
+    proteinPerKgGoal,
+    weeklyCheckInMode,
+    plannedMaintenanceWeeksEnabled,
+    lastCheckInDate: typeof raw?.lastCheckInDate === 'string' ? raw.lastCheckInDate : null,
+    lastAdaptiveTdeeKcal:
+      typeof raw?.lastAdaptiveTdeeKcal === 'number' && Number.isFinite(raw.lastAdaptiveTdeeKcal)
+        ? Math.round(raw.lastAdaptiveTdeeKcal)
+        : null,
+    lastAdaptiveTdeeUpdatedDate:
+      typeof raw?.lastAdaptiveTdeeUpdatedDate === 'string' ? raw.lastAdaptiveTdeeUpdatedDate : null,
+    activeMaintenanceWeekStart:
+      typeof raw?.activeMaintenanceWeekStart === 'string' ? raw.activeMaintenanceWeekStart : null,
+    dietingWeeksCompleted:
+      typeof raw?.dietingWeeksCompleted === 'number' && Number.isFinite(raw.dietingWeeksCompleted)
+        ? Math.max(0, Math.round(raw.dietingWeeksCompleted))
+        : 0,
+    dismissedCheckInWeekKey:
+      typeof raw?.dismissedCheckInWeekKey === 'string' ? raw.dismissedCheckInWeekKey : null,
+    cycleTrackingEnabled: Boolean(raw?.cycleTrackingEnabled ?? false),
     startDate:
       typeof raw?.startDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(raw.startDate)
         ? raw.startDate
@@ -451,6 +702,8 @@ export function normalizeProfile(
     timerSoundEnabled: raw?.timerSoundEnabled ?? true,
     timerVibrationEnabled: raw?.timerVibrationEnabled ?? true,
     activityMultiplier,
+    aiScanNoticeAccepted: Boolean(raw?.aiScanNoticeAccepted ?? false),
+    saveScanThumbnailWithEntry: Boolean(raw?.saveScanThumbnailWithEntry ?? false),
   };
 }
 
@@ -482,7 +735,7 @@ export function validateProfileMetrics(
     profile.currentWeightKg < 35 ||
     profile.currentWeightKg > 250
   ) {
-    errors.currentWeightKg = 'Current weight must be between 35 kg and 250 kg.';
+    errors.currentWeightKg = 'Trend / current weight must be between 35 kg and 250 kg.';
   }
 
   if (
@@ -491,6 +744,12 @@ export function validateProfileMetrics(
     profile.targetWeightKg > 220
   ) {
     errors.targetWeightKg = 'Target weight must be between 35 kg and 220 kg.';
+  } else if (Number.isFinite(profile.heightCm) && profile.heightCm >= 120) {
+    const targetBmi = profile.targetWeightKg / (profile.heightCm / 100) ** 2;
+    if (targetBmi < 18.5) {
+      const minHealthyKg = round1(18.5 * (profile.heightCm / 100) ** 2);
+      errors.targetWeightKg = `Target weight (${round1(profile.targetWeightKg)} kg) puts BMI at ${round1(targetBmi)} (< 18.5 underweight). Minimum healthy target for ${profile.heightCm} cm is ${minHealthyKg} kg.`;
+    }
   }
 
   if (
@@ -508,37 +767,36 @@ export function validateProfileMetrics(
     errors.weeklyTrainingDays = 'Training frequency must be between 0 and 7 days/week.';
   }
 
-  const maxRate = profile.fitnessGoal === 'muscle_gain' ? 0.6 : 1.0;
-  if (
-    !Number.isFinite(profile.weightChangeRateKgPerWeek) ||
-    profile.weightChangeRateKgPerWeek < 0 ||
-    profile.weightChangeRateKgPerWeek > maxRate
-  ) {
-    errors.weightChangeRateKgPerWeek =
-      profile.fitnessGoal === 'muscle_gain'
-        ? 'Healthy lean muscle gain rates are typically 0.1–0.6 kg/week.'
-        : 'Safe adult weight loss rates should not exceed 1.0 kg/week without clinical supervision.';
-  }
-
-  // Advisory adult safety warnings
-  if (Number.isFinite(profile.heightCm) && profile.heightCm >= 120 && Number.isFinite(profile.targetWeightKg)) {
-    const targetBmi = profile.targetWeightKg / (profile.heightCm / 100) ** 2;
-    if (targetBmi < 18.5) {
+  if (profile.fitnessGoal === 'fat_loss') {
+    if (
+      !Number.isFinite(profile.targetLossRatePctPerWeek) ||
+      profile.targetLossRatePctPerWeek < 0.25 ||
+      profile.targetLossRatePctPerWeek > 1.5
+    ) {
+      errors.targetLossRatePctPerWeek = 'Enter a weekly fat-loss rate between 0.25% and 1.5% of body weight.';
+    } else if (profile.targetLossRatePctPerWeek > 1.0) {
       warnings.push(
-        `Your target weight (${round1(profile.targetWeightKg)} kg) corresponds to a BMI of ${round1(targetBmi)} kg/m² (Underweight range). Discuss underweight targets with a healthcare professional.`,
+        `A rate above 1.0% of body weight/week (${profile.targetLossRatePctPerWeek}%/wk) raises muscle-loss and fatigue risk. Evidence-based safe range is 0.5–1.0%/week.`,
       );
+    } else if (profile.targetLossRatePctPerWeek < 0.5) {
+      warnings.push('Rates below 0.5%/week are very gentle and extend your timeline.');
+    }
+  } else if (profile.fitnessGoal === 'muscle_gain') {
+    if (
+      !Number.isFinite(profile.targetLossRatePctPerWeek) ||
+      profile.targetLossRatePctPerWeek < 0.1 ||
+      profile.targetLossRatePctPerWeek > 0.8
+    ) {
+      errors.targetLossRatePctPerWeek = 'Lean muscle gain rate should stay between 0.1% and 0.8% of body weight/week.';
     }
   }
 
   if (
-    profile.fitnessGoal === 'fat_loss' &&
-    Number.isFinite(profile.currentWeightKg) &&
-    profile.currentWeightKg > 0 &&
-    profile.weightChangeRateKgPerWeek > profile.currentWeightKg * 0.01
+    !Number.isFinite(profile.proteinPerKgGoal) ||
+    profile.proteinPerKgGoal < 1.8 ||
+    profile.proteinPerKgGoal > 2.2
   ) {
-    warnings.push(
-      `A rate above ~1% of body weight/week (${round1(profile.currentWeightKg * 0.01)} kg/wk) increases muscle loss and fatigue risk.`,
-    );
+    errors.proteinPerKgGoal = 'Protein multiplier must be between 1.8 and 2.2 g/kg of goal weight.';
   }
 
   if (profile.bodyFatPct !== null && Number.isFinite(profile.bodyFatPct)) {
@@ -552,12 +810,12 @@ export function validateProfileMetrics(
 
   if (profile.fitnessGoal === 'fat_loss' && profile.targetWeightKg >= profile.currentWeightKg - 0.1) {
     warnings.push(
-      'Fitness goal is set to Fat Loss, but target weight is at or above current weight. Consider Maintenance or Body Recomposition.',
+      'Fitness goal is set to Fat Loss, but target weight is at or above current trend weight. Consider Maintenance or Body Recomposition.',
     );
   }
   if (profile.fitnessGoal === 'muscle_gain' && profile.targetWeightKg <= profile.currentWeightKg + 0.1) {
     warnings.push(
-      'Fitness goal is set to Muscle Gain, but target weight is at or below current weight.',
+      'Fitness goal is set to Muscle Gain, but target weight is at or below current trend weight.',
     );
   }
 
@@ -596,11 +854,6 @@ export function calculateBmi(weightKg: number, heightCm: number): BmiResult {
   };
 }
 
-/**
- * Mifflin–St Jeor BMR equation:
- * Female: (10 × weight_kg) + (6.25 × height_cm) - (5 × age) - 161
- * Male:   (10 × weight_kg) + (6.25 × height_cm) - (5 × age) + 5
- */
 export function calculateMifflinStJeorBmr(
   weightKg: number,
   heightCm: number,
@@ -611,11 +864,6 @@ export function calculateMifflinStJeorBmr(
   return Math.round(10 * weightKg + 6.25 * heightCm - 5 * age + sexOffset);
 }
 
-/**
- * Katch–McArdle BMR equation (when body fat % is known):
- * Lean Body Mass (kg) = weight_kg × (1 - bodyFat% / 100)
- * BMR = 370 + (21.6 × Lean Body Mass)
- */
 export function calculateKatchMcArdleBmr(
   weightKg: number,
   bodyFatPct: number | null,
@@ -684,38 +932,731 @@ export function calculateMacroDistributionPercentages(
   };
 }
 
+/**
+ * Evidence-based macro derivation:
+ * - Protein: 1.8–2.2 g/kg of goal weight, floored at >= 1.6 g/kg of trend weight. Stays fixed when calories drop.
+ * - Fat: minimum 0.6 g/kg of trend weight OR 20% of calories (whichever is higher).
+ * - Carbs: remaining calories after protein and fat, floored at 100 g.
+ */
+export function calculateMacroTargets(params: {
+  calories: number;
+  trendWeightKg: number;
+  targetWeightKg: number;
+  proteinPerKgGoal?: number;
+}): MacroDistributionResult {
+  const { calories, trendWeightKg, targetWeightKg, proteinPerKgGoal = 2.0 } = params;
+  const safeGoalMult = Math.max(1.8, Math.min(2.2, proteinPerKgGoal));
+  const safeTrendWt = Math.max(35, trendWeightKg);
+  const safeGoalWt = Math.max(35, targetWeightKg);
+
+  const proteinG = Math.max(
+    Math.round(safeGoalMult * safeGoalWt),
+    Math.round(1.6 * safeTrendWt),
+  );
+  const minFatG = Math.max(
+    Math.round(0.6 * safeTrendWt),
+    Math.round((calories * 0.2) / 9),
+  );
+
+  // Use ~25% calories for fat when carbs comfortably stay >= 100 g; otherwise trim toward minFatG
+  const desiredFatG = Math.max(minFatG, Math.round((calories * 0.25) / 9));
+  const maxFatToPreserve100gCarbs = Math.floor((calories - proteinG * 4 - 100 * 4) / 9);
+  const fatG =
+    maxFatToPreserve100gCarbs >= minFatG
+      ? Math.min(desiredFatG, maxFatToPreserve100gCarbs)
+      : minFatG;
+
+  const remainingCarbCalories = calories - proteinG * 4 - fatG * 9;
+  const carbsG = Math.max(100, Math.round(remainingCarbCalories / 4));
+
+  return calculateMacroDistributionPercentages(proteinG, carbsG, fatG);
+}
+
+/**
+ * Adaptive TDEE: learns from actual calorie intake and EMA trend weight change over the last 14–21 days.
+ * Unlocks ONLY when: >= 14 days span, >= 10 valid food days (>= 800 kcal), and >= 6 weigh-ins.
+ * Blends 50% observed at 2 weeks scaling linearly to 80% at 4+ weeks, clamped ±100 kcal/week.
+ */
+export function calculateAdaptiveTdee(params: {
+  profile: UserProfile;
+  weightLogs: WeightLogEntry[];
+  foodLogs: FoodLogEntry[];
+  referenceIso: string;
+  formulaTdeeOverride?: number;
+  previousAdaptiveTdeeKcal?: number | null;
+}): AdaptiveTdeeResult {
+  const {
+    profile,
+    weightLogs,
+    foodLogs,
+    referenceIso,
+    formulaTdeeOverride,
+    previousAdaptiveTdeeKcal = profile.lastAdaptiveTdeeKcal,
+  } = params;
+
+  const trend = calculateEmaTrendWeight(
+    weightLogs,
+    profile.currentWeightKg || profile.startWeightKg,
+    referenceIso,
+  );
+  const age = calculateAgeFromDob(profile.dateOfBirth, referenceIso) ?? profile.age;
+  const mifflin = calculateMifflinStJeorBmr(
+    trend.trendWeightKg,
+    profile.heightCm,
+    age,
+    profile.sex,
+  );
+  const katch = calculateKatchMcArdleBmr(trend.trendWeightKg, profile.bodyFatPct);
+  const activeBmr = katch ? katch.bmr : mifflin;
+  const activityMult = getActivityMultiplierForLevel(profile.activityLevel);
+  const formulaTdee = formulaTdeeOverride ?? Math.round(activeBmr * activityMult);
+
+  const windowStartIso = addDaysISO(referenceIso, -20); // 21-day lookback inclusive
+
+  // Aggregate daily calories within window; ignore incomplete (<800 kcal) or unlogged days
+  const foodByDay = new Map<string, number>();
+  for (const entry of foodLogs) {
+    if (entry.date >= windowStartIso && entry.date <= referenceIso) {
+      foodByDay.set(entry.date, (foodByDay.get(entry.date) ?? 0) + entry.calories);
+    }
+  }
+  const validFoodEntries = Array.from(foodByDay.entries())
+    .filter(([, kcal]) => kcal >= 800)
+    .sort((a, b) => a[0].localeCompare(b[0]));
+
+  const validFoodDays = validFoodEntries.length;
+  const avgDailyCalories =
+    validFoodDays > 0
+      ? Math.round(validFoodEntries.reduce((s, [, c]) => s + c, 0) / validFoodDays)
+      : null;
+
+  const windowWeighIns = trend.series.filter(
+    (pt) => pt.date >= windowStartIso && pt.date <= referenceIso,
+  );
+  const weighInsCount = windowWeighIns.length;
+
+  // Determine span from earliest weigh-in/food day to latest in window (or full history span)
+  const earliestWeightInWindow = windowWeighIns[0]?.date;
+  const latestWeightInWindow = windowWeighIns[windowWeighIns.length - 1]?.date;
+  const spanFromWeights =
+    earliestWeightInWindow && latestWeightInWindow
+      ? daysBetweenISO(earliestWeightInWindow, latestWeightInWindow) + 1
+      : 0;
+  const earliestOverall = trend.series[0]?.date;
+  const totalTrackingSpan = earliestOverall
+    ? daysBetweenISO(earliestOverall, referenceIso) + 1
+    : 0;
+  const spanDaysInclusive = Math.max(spanFromWeights, validFoodDays);
+
+  const isUnlocked =
+    Math.max(spanFromWeights, Math.min(21, totalTrackingSpan)) >= 14 &&
+    validFoodDays >= 10 &&
+    weighInsCount >= 6 &&
+    windowWeighIns.length >= 2 &&
+    avgDailyCalories !== null;
+
+  if (!isUnlocked || avgDailyCalories === null) {
+    const missingParts: string[] = [];
+    if (Math.max(spanFromWeights, Math.min(21, totalTrackingSpan)) < 14) {
+      missingParts.push(`${Math.max(spanFromWeights, Math.min(21, totalTrackingSpan))}/14 days`);
+    }
+    if (validFoodDays < 10) missingParts.push(`${validFoodDays}/10 valid food days (≥800 kcal)`);
+    if (weighInsCount < 6) missingParts.push(`${weighInsCount}/6 weigh-ins`);
+    return {
+      formulaTdee,
+      observedTdee: null,
+      blendedTdee: formulaTdee,
+      observedBlendRatio: 0,
+      isUnlocked: false,
+      validFoodDays,
+      weighInsCount,
+      spanDaysInclusive,
+      avgDailyCalories,
+      trendDeltaKg: null,
+      clampedBy100: false,
+      unlockRequirementText: `Adaptive TDEE unlocks after 14 days, 10 valid food days, and 6 weigh-ins (${missingParts.join(' · ') || 'gathering baseline'}).`,
+    };
+  }
+
+  const startPt = windowWeighIns[0];
+  const endPt = windowWeighIns[windowWeighIns.length - 1];
+  const deltaDays = Math.max(13, daysBetweenISO(startPt.date, endPt.date));
+  const trendDeltaKg = round2(endPt.trendWeightKg - startPt.trendWeightKg);
+
+  // TDEE_observed = avgDailyCaloriesEaten - (changeInTrendWeightKg * 7700 / days)
+  const rawObserved = avgDailyCalories - (trendDeltaKg * 7700) / deltaDays;
+  const observedTdee = Math.max(800, Math.min(4800, Math.round(rawObserved)));
+
+  // Linear blend: 50% at 2 weeks scaling linearly to 80% at 4+ weeks
+  const weeksOfData = Math.max(2, totalTrackingSpan / 7);
+  const observedBlendRatio = round2(
+    Math.min(0.8, 0.5 + ((Math.min(4, weeksOfData) - 2) / 2) * 0.3),
+  );
+
+  let blendedTdee = Math.round(
+    formulaTdee * (1 - observedBlendRatio) + observedTdee * observedBlendRatio,
+  );
+
+  let clampedBy100 = false;
+  if (
+    typeof previousAdaptiveTdeeKcal === 'number' &&
+    Number.isFinite(previousAdaptiveTdeeKcal) &&
+    previousAdaptiveTdeeKcal > 0
+  ) {
+    const diff = blendedTdee - previousAdaptiveTdeeKcal;
+    if (Math.abs(diff) > 100) {
+      blendedTdee = previousAdaptiveTdeeKcal + Math.sign(diff) * 100;
+      clampedBy100 = true;
+    }
+  }
+
+  return {
+    formulaTdee,
+    observedTdee,
+    blendedTdee,
+    observedBlendRatio,
+    isUnlocked: true,
+    validFoodDays,
+    weighInsCount,
+    spanDaysInclusive: Math.max(spanDaysInclusive, deltaDays + 1),
+    avgDailyCalories,
+    trendDeltaKg,
+    clampedBy100,
+    unlockRequirementText: `Adaptive blend active (${Math.round(observedBlendRatio * 100)}% observed data over ${deltaDays} days).`,
+  };
+}
+
+/**
+ * Week-by-week realistic goal projection accounting for shrinking TDEE and ~5% metabolic adaptation.
+ */
+export function simulateRealisticProjection(params: {
+  profile: UserProfile;
+  trendWeightKg: number;
+  dailyCalories: number;
+  safetyFloor: number;
+  startingTdee: number;
+  referenceIso: string;
+}): RealisticProjectionResult {
+  const {
+    profile,
+    trendWeightKg,
+    dailyCalories,
+    safetyFloor,
+    startingTdee,
+    referenceIso,
+  } = params;
+
+  const safeTargetKg = Math.max(35, Math.min(220, profile.targetWeightKg || trendWeightKg));
+  const deltaKg = round1(safeTargetKg - trendWeightKg);
+  const weeklyRatePct =
+    profile.fitnessGoal === 'fat_loss'
+      ? profile.targetLossRatePctPerWeek
+      : profile.fitnessGoal === 'body_recomposition'
+      ? 0.35
+      : profile.fitnessGoal === 'muscle_gain'
+      ? profile.targetLossRatePctPerWeek
+      : 0;
+  const weeklyRateKg = round2((weeklyRatePct / 100) * trendWeightKg);
+  const approximationNote =
+    'Approximation range factoring shrinking BMR/TDEE as weight changes (~5% metabolic adaptation) plus optional maintenance weeks. Daily water & cycle swings can mask fat loss for 1–2 weeks.';
+
+  if (Math.abs(deltaKg) < 0.2) {
+    return {
+      status: 'reached',
+      deltaKg: 0,
+      weeklyRatePct,
+      weeklyRateKg: 0,
+      optimisticWeeks: 0,
+      realisticWeeks: 0,
+      conservativeWeeks: 0,
+      optimisticDateIso: referenceIso,
+      conservativeDateIso: referenceIso,
+      projectedWeightAt6MonthsKg: round1(trendWeightKg),
+      sixMonthGoalStatus: 'reached',
+      sixMonthStatusLabel: 'Target weight reached — ready for maintenance.',
+      maintenanceWeeksIncluded: 0,
+      summaryText: 'Trend weight is already at your target weight.',
+      approximationNote,
+    };
+  }
+
+  if (profile.fitnessGoal === 'maintenance') {
+    return {
+      status: 'maintain',
+      deltaKg,
+      weeklyRatePct: 0,
+      weeklyRateKg: 0,
+      optimisticWeeks: null,
+      realisticWeeks: null,
+      conservativeWeeks: null,
+      optimisticDateIso: null,
+      conservativeDateIso: null,
+      projectedWeightAt6MonthsKg: round1(trendWeightKg),
+      sixMonthGoalStatus: 'maintain',
+      sixMonthStatusLabel: 'Maintenance mode — projected steady around current trend weight.',
+      maintenanceWeeksIncluded: 0,
+      summaryText: 'Maintenance targets are designed to hold trend weight steady.',
+      approximationNote,
+    };
+  }
+
+  const dailyDeltaInitial = dailyCalories - startingTdee;
+  if ((deltaKg < 0 && dailyDeltaInitial >= -25) || (deltaKg > 0 && dailyDeltaInitial <= 25)) {
+    return {
+      status: 'mismatch',
+      deltaKg,
+      weeklyRatePct,
+      weeklyRateKg,
+      optimisticWeeks: null,
+      realisticWeeks: null,
+      conservativeWeeks: null,
+      optimisticDateIso: null,
+      conservativeDateIso: null,
+      projectedWeightAt6MonthsKg: round1(trendWeightKg),
+      sixMonthGoalStatus: 'mismatch',
+      sixMonthStatusLabel: 'Current calorie target does not move toward goal weight.',
+      maintenanceWeeksIncluded: 0,
+      summaryText: 'Current calorie goal direction does not move toward your target weight.',
+      approximationNote,
+    };
+  }
+
+  const age = calculateAgeFromDob(profile.dateOfBirth, referenceIso) ?? profile.age;
+  const activityMult = getActivityMultiplierForLevel(profile.activityLevel);
+  const startCalorieOffset = startingTdee - calculateMifflinStJeorBmr(trendWeightKg, profile.heightCm, age, profile.sex) * activityMult;
+
+  const runSim = (adherenceFactor: number) => {
+    let simWeight = trendWeightKg;
+    let weeks = 0;
+    let dietingCount = 0;
+    let dietingSinceBreak = 0;
+    let maintenanceCount = 0;
+    let weightAt26Weeks = trendWeightKg;
+    const isLoss = deltaKg < 0;
+    const maxWeeks = 104;
+
+    while (weeks < maxWeeks && (isLoss ? simWeight > safeTargetKg + 0.05 : simWeight < safeTargetKg - 0.05)) {
+      weeks += 1;
+      const isBreakWeek =
+        profile.plannedMaintenanceWeeksEnabled && dietingSinceBreak >= 10;
+      if (isBreakWeek) {
+        maintenanceCount += 1;
+        dietingSinceBreak = 0;
+        // Maintenance week: 0 deficit
+        if (weeks === 26) weightAt26Weeks = round1(simWeight);
+        continue;
+      }
+      dietingCount += 1;
+      dietingSinceBreak += 1;
+
+      const simBmr = calculateMifflinStJeorBmr(simWeight, profile.heightCm, age, profile.sex);
+      // ~5% metabolic adaptation scaling up over first 10 dieting weeks
+      const adaptationFactor = isLoss ? 1 - Math.min(0.05, dietingCount * 0.005) : 1;
+      const simTdee = Math.max(
+        safetyFloor,
+        Math.round((simBmr * activityMult + startCalorieOffset) * adaptationFactor),
+      );
+
+      let targetIntake: number;
+      if (isLoss) {
+        const desiredDailyDeficit = (Math.max(0.25, weeklyRatePct) / 100) * simWeight * 7700 / 7;
+        targetIntake = Math.max(safetyFloor, Math.round(simTdee - desiredDailyDeficit));
+      } else {
+        targetIntake = dailyCalories;
+      }
+
+      const weeklyKgDelta = ((targetIntake - simTdee) * 7 * adherenceFactor) / 7700;
+      // Avoid zero-progress infinite loop if clamped tightly at floor
+      const effectiveDelta =
+        isLoss && weeklyKgDelta >= -0.02
+          ? Math.min(-0.05, ((safetyFloor - simTdee) * 7 * adherenceFactor) / 7700)
+          : weeklyKgDelta;
+      simWeight += effectiveDelta;
+      if (weeks === 26) weightAt26Weeks = round1(simWeight);
+    }
+
+    if (weeks < 26) weightAt26Weeks = round1(simWeight);
+    return {
+      weeks,
+      reached: isLoss ? simWeight <= safeTargetKg + 0.05 : simWeight >= safeTargetKg - 0.05,
+      weightAt26Weeks: round1(weightAt26Weeks),
+      maintenanceCount,
+    };
+  };
+
+  const realistic = runSim(1.0);
+  const optimistic = runSim(1.1);
+  const conservative = runSim(0.75);
+
+  const optimisticWeeks = optimistic.reached ? optimistic.weeks : null;
+  const realisticWeeks = realistic.reached ? realistic.weeks : null;
+  const conservativeWeeks = conservative.reached ? conservative.weeks : null;
+
+  const optimisticDateIso = optimisticWeeks !== null ? addDaysISO(referenceIso, optimisticWeeks * 7) : null;
+  const conservativeDateIso = conservativeWeeks !== null ? addDaysISO(referenceIso, conservativeWeeks * 7) : null;
+
+  const elapsedWeeks = Math.max(0, Math.floor(daysBetweenISO(profile.startDate, referenceIso) / 7));
+  const remainingWeeksTo6M = Math.max(1, 26 - elapsedWeeks);
+
+  // Project weight specifically at 6 months from startDate
+  const runTo6M = () => {
+    let simWeight = trendWeightKg;
+    let dietingCount = profile.dietingWeeksCompleted || 0;
+    let dietingSinceBreak =
+      dietingCount > 0 && dietingCount % 10 === 0 ? 10 : dietingCount % 10;
+    const isLoss = deltaKg < 0;
+    for (let w = 1; w <= remainingWeeksTo6M; w++) {
+      if (profile.plannedMaintenanceWeeksEnabled && dietingCount > 0 && dietingSinceBreak >= 10) {
+        dietingSinceBreak = 0;
+        continue;
+      }
+      dietingCount += 1;
+      dietingSinceBreak += 1;
+      const simBmr = calculateMifflinStJeorBmr(simWeight, profile.heightCm, age, profile.sex);
+      const adaptationFactor = isLoss ? 1 - Math.min(0.05, dietingCount * 0.005) : 1;
+      const simTdee = Math.round((simBmr * activityMult + startCalorieOffset) * adaptationFactor);
+      const desiredDailyDeficit = isLoss
+        ? ((Math.max(0.25, weeklyRatePct) / 100) * simWeight * 7700) / 7
+        : -(dailyCalories - startingTdee);
+      const targetIntake = isLoss
+        ? Math.max(safetyFloor, Math.round(simTdee - desiredDailyDeficit))
+        : dailyCalories;
+      const weeklyKgDelta = ((targetIntake - simTdee) * 7) / 7700;
+      simWeight = isLoss
+        ? Math.max(safeTargetKg, simWeight + weeklyKgDelta)
+        : Math.min(safeTargetKg, simWeight + weeklyKgDelta);
+    }
+    return round1(simWeight);
+  };
+
+  const projectedWeightAt6MonthsKg = runTo6M();
+  const isLoss = deltaKg < 0;
+  let sixMonthGoalStatus: RealisticProjectionResult['sixMonthGoalStatus'];
+  let sixMonthStatusLabel: string;
+
+  if (realisticWeeks !== null && realisticWeeks <= remainingWeeksTo6M - 1) {
+    sixMonthGoalStatus = 'ahead';
+    sixMonthStatusLabel = `Projected to reach ${safeTargetKg} kg before the 6-month mark (~${realisticWeeks} weeks).`;
+  } else if (
+    realisticWeeks !== null &&
+    (realisticWeeks <= remainingWeeksTo6M + 2 || Math.abs(projectedWeightAt6MonthsKg - safeTargetKg) <= 0.8)
+  ) {
+    sixMonthGoalStatus = 'on_track';
+    sixMonthStatusLabel = `On track for ${projectedWeightAt6MonthsKg} kg by month 6 (target: ${safeTargetKg} kg).`;
+  } else {
+    sixMonthGoalStatus = 'behind';
+    const gap = round1(Math.abs(projectedWeightAt6MonthsKg - safeTargetKg));
+    sixMonthStatusLabel = `At a safe ${weeklyRatePct}%/week pace, month-6 weight projects to ~${projectedWeightAt6MonthsKg} kg (~${gap} kg from ${safeTargetKg} kg target).`;
+  }
+
+  const status = isLoss ? 'loss' : 'gain';
+  const summaryText =
+    optimisticWeeks !== null && conservativeWeeks !== null
+      ? `Estimated ${optimisticWeeks}–${conservativeWeeks} weeks (${optimisticDateIso} to ${conservativeDateIso})`
+      : `Estimated ${realistic.weeks}+ weeks at current safety-floored rate`;
+
+  return {
+    status,
+    deltaKg,
+    weeklyRatePct,
+    weeklyRateKg,
+    optimisticWeeks,
+    realisticWeeks,
+    conservativeWeeks,
+    optimisticDateIso,
+    conservativeDateIso,
+    projectedWeightAt6MonthsKg,
+    sixMonthGoalStatus,
+    sixMonthStatusLabel,
+    maintenanceWeeksIncluded: realistic.maintenanceCount,
+    summaryText,
+    approximationNote,
+  };
+}
+
+/**
+ * Evaluates weekly check-in trigger (Monday OR >= 7 days since last check-in) and adaptive calorie adjustments.
+ */
+export function evaluateWeeklyCheckIn(params: {
+  profile: UserProfile;
+  weightLogs: WeightLogEntry[];
+  foodLogs: FoodLogEntry[];
+  todayIso: string;
+}): WeeklyCheckInEvaluation {
+  const { profile, weightLogs, foodLogs, todayIso } = params;
+  const weekKey = getMondayOfWeekISO(todayIso);
+  const daysSinceStart = daysBetweenISO(profile.startDate, todayIso);
+  const daysSinceLastCheckIn = profile.lastCheckInDate
+    ? daysBetweenISO(profile.lastCheckInDate, todayIso)
+    : daysSinceStart;
+
+  const isMonday = getDayOfWeekFromISO(todayIso) === 'Monday';
+  const isDue =
+    daysSinceStart >= 7 &&
+    profile.lastCheckInDate !== todayIso &&
+    profile.dismissedCheckInWeekKey !== weekKey &&
+    (isMonday || daysSinceLastCheckIn >= 7);
+
+  const nextCheckInDateIso = profile.lastCheckInDate
+    ? addDaysISO(profile.lastCheckInDate, 7)
+    : addDaysISO(weekKey, 7);
+
+  const trendNow = calculateEmaTrendWeight(
+    weightLogs,
+    profile.currentWeightKg || profile.startWeightKg,
+    todayIso,
+  );
+  const trend7Ago = calculateEmaTrendWeight(
+    weightLogs,
+    trendNow.trendWeightKg,
+    addDaysISO(todayIso, -7),
+  );
+  const trend14Ago = calculateEmaTrendWeight(
+    weightLogs,
+    trend7Ago.trendWeightKg,
+    addDaysISO(todayIso, -14),
+  );
+
+  const weeklyDeltaKg = round2(trendNow.trendWeightKg - trend7Ago.trendWeightKg);
+  const weeklyLossPct =
+    trend7Ago.trendWeightKg > 0
+      ? round2(((trend7Ago.trendWeightKg - trendNow.trendWeightKg) / trend7Ago.trendWeightKg) * 100)
+      : 0;
+  const prevWeeklyLossPct =
+    trend14Ago.trendWeightKg > 0
+      ? round2(((trend14Ago.trendWeightKg - trend7Ago.trendWeightKg) / trend14Ago.trendWeightKg) * 100)
+      : 0;
+
+  // Analyze Week 1 ([-6..0]) and Week 2 ([-13..-7]) food intake (ignore incomplete <800 kcal days)
+  const foodByDay = new Map<string, { cal: number; pro: number }>();
+  for (const f of foodLogs) {
+    const prev = foodByDay.get(f.date) ?? { cal: 0, pro: 0 };
+    foodByDay.set(f.date, { cal: prev.cal + f.calories, pro: prev.pro + f.proteinG });
+  }
+
+  const w1Start = addDaysISO(todayIso, -6);
+  const w2Start = addDaysISO(todayIso, -13);
+  const w2End = addDaysISO(todayIso, -7);
+
+  const w1Valid: Array<{ cal: number; pro: number }> = [];
+  const w2Valid: Array<{ cal: number; pro: number }> = [];
+  for (const [dt, sums] of foodByDay.entries()) {
+    if (sums.cal < 800) continue;
+    if (dt >= w1Start && dt <= todayIso) w1Valid.push(sums);
+    else if (dt >= w2Start && dt <= w2End) w2Valid.push(sums);
+  }
+
+  const avgDailyCalories7d =
+    w1Valid.length > 0
+      ? Math.round(w1Valid.reduce((s, d) => s + d.cal, 0) / w1Valid.length)
+      : 0;
+  const avgDailyProtein7d =
+    w1Valid.length > 0
+      ? round1(w1Valid.reduce((s, d) => s + d.pro, 0) / w1Valid.length)
+      : 0;
+
+  const age = calculateAgeFromDob(profile.dateOfBirth, todayIso) ?? profile.age;
+  const mifflin = calculateMifflinStJeorBmr(
+    trendNow.trendWeightKg,
+    profile.heightCm,
+    age,
+    profile.sex,
+  );
+  const katch = calculateKatchMcArdleBmr(trendNow.trendWeightKg, profile.bodyFatPct);
+  const activeBmr = katch ? katch.bmr : mifflin;
+  const safetyFloor = calculateSafetyCalorieFloor(profile.sex, activeBmr);
+
+  const adaptive = calculateAdaptiveTdee({
+    profile,
+    weightLogs,
+    foodLogs,
+    referenceIso: todayIso,
+  });
+
+  const lowIntakeBelowFloor = w1Valid.length >= 2 && avgDailyCalories7d < safetyFloor;
+  const lowIntakeMessage = lowIntakeBelowFloor
+    ? `Your 7-day average (${avgDailyCalories7d} kcal) is below your safe minimum (${safetyFloor} kcal). Eating closer to your daily target helps preserve muscle, hormones, and energy — calories were not lowered.`
+    : null;
+
+  const isMaintenanceWeekActive = isMaintenanceWeekActiveOnDate(profile, todayIso);
+  const shouldOfferMaintenanceWeek =
+    profile.plannedMaintenanceWeeksEnabled &&
+    !isMaintenanceWeekActive &&
+    profile.fitnessGoal === 'fat_loss' &&
+    profile.dietingWeeksCompleted >= 10 &&
+    profile.dietingWeeksCompleted % 10 === 0;
+
+  let recommendedCalories = profile.calorieTarget;
+  let adjustmentKcal = 0;
+  let reason = 'Pace matches your target rate — keep targets steady this week.';
+
+  if (isMaintenanceWeekActive) {
+    recommendedCalories = adaptive.blendedTdee;
+    adjustmentKcal = recommendedCalories - profile.calorieTarget;
+    reason = 'Planned maintenance week active: calories set to adaptive TDEE to support recovery and hormone balance.';
+  } else if (lowIntakeBelowFloor) {
+    // Safety rule: do NOT lower calories when 7-day average is below safety floor
+    recommendedCalories = Math.max(safetyFloor, profile.calorieTarget);
+    adjustmentKcal = recommendedCalories - profile.calorieTarget;
+    reason =
+      '7-day average intake is below the safety floor — keeping target at or above floor rather than reducing calories.';
+  } else if (profile.fitnessGoal === 'fat_loss' && daysSinceStart >= 14) {
+    const targetPct = Math.max(0.5, profile.targetLossRatePctPerWeek || 0.7);
+    const hasTwoWeeksTrend = trend14Ago.sampleCount >= 2 && trend7Ago.sampleCount >= 2;
+    const lostTooFastBothWeeks =
+      hasTwoWeeksTrend && weeklyLossPct > 1.0 && prevWeeklyLossPct > 1.0;
+    const lostTooSlowBothWeeks =
+      hasTwoWeeksTrend &&
+      weeklyLossPct < targetPct * 0.5 &&
+      prevWeeklyLossPct < targetPct * 0.5 &&
+      w1Valid.length >= 5 &&
+      w2Valid.length >= 5;
+
+    if (lostTooFastBothWeeks) {
+      recommendedCalories = Math.min(adaptive.blendedTdee, profile.calorieTarget + 125);
+      adjustmentKcal = recommendedCalories - profile.calorieTarget;
+      reason = `Trend weight dropped >1.0%/wk for two consecutive weeks (${prevWeeklyLossPct}% & ${weeklyLossPct}%) — raising target by +${adjustmentKcal} kcal to spare lean muscle.`;
+    } else if (lostTooSlowBothWeeks) {
+      recommendedCalories = Math.max(safetyFloor, profile.calorieTarget - 100);
+      adjustmentKcal = recommendedCalories - profile.calorieTarget;
+      reason =
+        adjustmentKcal < 0
+          ? `Trend weight changed below half your ${targetPct}%/wk goal for 2 consecutive weeks with consistent logging (${w1Valid.length} & ${w2Valid.length} days) — adjusting by ${adjustmentKcal} kcal.`
+          : `Loss was slower than half your ${targetPct}%/wk goal, but target is already at your ${safetyFloor} kcal safety floor.`;
+    } else if (adaptive.isUnlocked) {
+      const targetWeeklyKg = (targetPct / 100) * trendNow.trendWeightKg;
+      const desiredDailyDeficit = Math.round((targetWeeklyKg * 7700) / 7);
+      const modelRec = Math.max(safetyFloor, adaptive.blendedTdee - desiredDailyDeficit);
+      const rawDiff = modelRec - profile.calorieTarget;
+      const clampedDiff = Math.max(-100, Math.min(100, rawDiff));
+      recommendedCalories = Math.max(safetyFloor, profile.calorieTarget + clampedDiff);
+      adjustmentKcal = recommendedCalories - profile.calorieTarget;
+      reason =
+        Math.abs(adjustmentKcal) >= 15
+          ? `Updated from adaptive TDEE (${adaptive.blendedTdee} kcal) & ${targetPct}%/wk goal on ${trendNow.trendWeightKg} kg trend weight.`
+          : 'Trend weight and adaptive TDEE are right on pace this week.';
+    }
+  } else if (adaptive.isUnlocked && profile.fitnessGoal === 'maintenance') {
+    const rawDiff = adaptive.blendedTdee - profile.calorieTarget;
+    const clampedDiff = Math.max(-100, Math.min(100, rawDiff));
+    recommendedCalories = Math.max(safetyFloor, profile.calorieTarget + clampedDiff);
+    adjustmentKcal = recommendedCalories - profile.calorieTarget;
+    reason = 'Maintenance calories synced with adaptive TDEE.';
+  }
+
+  const checkInRecord: WeeklyCheckInRecord = {
+    id: `checkin-${weekKey}`,
+    weekKey,
+    date: todayIso,
+    trendWeightKg: trendNow.trendWeightKg,
+    weeklyDeltaKg,
+    weeklyLossPct,
+    avgDailyCalories: avgDailyCalories7d,
+    avgDailyProteinG: avgDailyProtein7d,
+    adaptiveTdeeKcal: adaptive.blendedTdee,
+    recommendedCalories,
+    adjustmentKcal,
+    reason,
+    status: profile.weeklyCheckInMode === 'auto' ? 'auto_applied' : 'pending',
+  };
+
+  return {
+    isDue,
+    weekKey,
+    nextCheckInDateIso,
+    trendWeightKg: trendNow.trendWeightKg,
+    weeklyDeltaKg,
+    weeklyLossPct,
+    avgDailyCalories7d,
+    avgDailyProtein7d,
+    validFoodDaysWeek1: w1Valid.length,
+    validFoodDaysWeek2: w2Valid.length,
+    lowIntakeBelowFloor,
+    lowIntakeMessage,
+    recommendedCalories,
+    adjustmentKcal,
+    reason,
+    shouldOfferMaintenanceWeek,
+    isMaintenanceWeekActive,
+    checkInRecord,
+  };
+}
+
 export function calculateComprehensivePlan(
   profile: UserProfile,
   referenceIso: string = formatDateISO(),
+  context?: {
+    weightLogs?: WeightLogEntry[];
+    foodLogs?: FoodLogEntry[];
+  },
 ): ComprehensivePlanResult {
-  const validation = validateProfileMetrics(profile, referenceIso);
+  const trendWeightKg =
+    context?.weightLogs && context.weightLogs.length > 0
+      ? calculateEmaTrendWeight(
+          context.weightLogs,
+          profile.currentWeightKg || profile.startWeightKg || 65,
+          referenceIso,
+        ).trendWeightKg
+      : Math.max(35, Math.min(250, profile.currentWeightKg || profile.startWeightKg || 65));
+
+  const profileWithTrend: UserProfile = {
+    ...profile,
+    currentWeightKg: trendWeightKg,
+  };
+
+  const validation = validateProfileMetrics(profileWithTrend, referenceIso);
   const rawAge = calculateAgeFromDob(profile.dateOfBirth, referenceIso) ?? profile.age;
   const calculatedAge = Math.max(18, Math.min(100, rawAge));
   const safeHeightCm = Math.max(120, Math.min(230, profile.heightCm || 153));
-  const safeWeightKg = Math.max(35, Math.min(250, profile.currentWeightKg || profile.startWeightKg || 65));
+  const safeWeightKg = Math.max(35, Math.min(250, trendWeightKg));
   const safeTargetKg = Math.max(35, Math.min(220, profile.targetWeightKg || safeWeightKg));
   const safeTrainingDays = Math.max(0, Math.min(7, Math.round(profile.weeklyTrainingDays ?? 0)));
 
   const bmi = calculateBmi(safeWeightKg, safeHeightCm);
-  const bmrMifflin = calculateMifflinStJeorBmr(safeWeightKg, safeHeightCm, calculatedAge, profile.sex);
+  const bmrMifflin = calculateMifflinStJeorBmr(
+    safeWeightKg,
+    safeHeightCm,
+    calculatedAge,
+    profile.sex,
+  );
   const bmrKatchMcArdle = calculateKatchMcArdleBmr(safeWeightKg, profile.bodyFatPct);
 
   const activeBmr = bmrKatchMcArdle ? bmrKatchMcArdle.bmr : bmrMifflin;
   const activeBmrFormula = bmrKatchMcArdle ? 'Katch–McArdle' : 'Mifflin–St Jeor';
   const activityMultiplier = getActivityMultiplierForLevel(profile.activityLevel);
-  const tdee = Math.round(activeBmr * activityMultiplier);
+  const formulaTdee = Math.round(activeBmr * activityMultiplier);
 
-  const minSafeCalories = profile.sex === 'female' ? 1200 : 1500;
+  const adaptiveTdee = calculateAdaptiveTdee({
+    profile: profileWithTrend,
+    weightLogs: context?.weightLogs ?? [],
+    foodLogs: context?.foodLogs ?? [],
+    referenceIso,
+    formulaTdeeOverride: formulaTdee,
+  });
+
+  const tdee = adaptiveTdee.blendedTdee;
+  const minSafeCalories = calculateSafetyCalorieFloor(profile.sex, activeBmr);
+  const isMaintenanceWeekActive = isMaintenanceWeekActiveOnDate(profile, referenceIso);
+
+  const targetLossRatePctPerWeek =
+    profile.fitnessGoal === 'fat_loss'
+      ? Math.max(0.25, Math.min(1.5, profile.targetLossRatePctPerWeek || 0.7))
+      : profile.fitnessGoal === 'muscle_gain'
+      ? Math.max(0.1, Math.min(0.8, profile.targetLossRatePctPerWeek || 0.35))
+      : profile.fitnessGoal === 'body_recomposition'
+      ? 0.35
+      : 0;
+  const targetLossRateKgPerWeek = round2((targetLossRatePctPerWeek / 100) * safeWeightKg);
+
   let desiredDeltaKcal = 0;
-
-  if (profile.fitnessGoal === 'fat_loss') {
-    const safeLossRate = Math.max(0.1, Math.min(1.0, profile.weightChangeRateKgPerWeek || 0.5));
-    desiredDeltaKcal = -Math.round((safeLossRate * 7700) / 7);
+  if (isMaintenanceWeekActive || profile.fitnessGoal === 'maintenance') {
+    desiredDeltaKcal = 0;
+  } else if (profile.fitnessGoal === 'fat_loss') {
+    desiredDeltaKcal = -Math.round((targetLossRateKgPerWeek * 7700) / 7);
   } else if (profile.fitnessGoal === 'body_recomposition') {
     desiredDeltaKcal = -Math.min(250, Math.max(120, Math.round(tdee * 0.1)));
   } else if (profile.fitnessGoal === 'muscle_gain') {
-    const safeGainRate = Math.max(0.1, Math.min(0.6, profile.weightChangeRateKgPerWeek || 0.25));
-    desiredDeltaKcal = Math.min(550, Math.round((safeGainRate * 7700) / 7));
+    desiredDeltaKcal = Math.min(550, Math.round((targetLossRateKgPerWeek * 7700) / 7));
   }
 
   const uncappedCalories = tdee + desiredDeltaKcal;
@@ -723,47 +1664,12 @@ export function calculateComprehensivePlan(
   const recommendedCalories = Math.max(minSafeCalories, Math.round(uncappedCalories));
   const deficitOrSurplusKcal = recommendedCalories - tdee;
 
-  // Evidence-based protein, fat & carb targets
-  let targetProteinG: number;
-  if (bmrKatchMcArdle) {
-    const lbmMult =
-      profile.fitnessGoal === 'fat_loss' || profile.fitnessGoal === 'body_recomposition' ? 2.25 : 2.05;
-    targetProteinG = Math.round(bmrKatchMcArdle.leanBodyMassKg * lbmMult);
-  } else {
-    const refWeight =
-      profile.fitnessGoal === 'fat_loss' || profile.fitnessGoal === 'body_recomposition'
-        ? bmi.bmi >= 25
-          ? Math.max(safeTargetKg, safeWeightKg * 0.85)
-          : safeWeightKg
-        : safeWeightKg;
-    const bodyWeightMult =
-      profile.fitnessGoal === 'body_recomposition'
-        ? 2.0
-        : profile.fitnessGoal === 'fat_loss'
-        ? 1.95
-        : profile.fitnessGoal === 'muscle_gain'
-        ? 1.8
-        : 1.65;
-    targetProteinG = Math.round(refWeight * bodyWeightMult);
-  }
-
-  const minProteinG = Math.max(50, Math.round((recommendedCalories * 0.2) / 4));
-  const maxProteinG = Math.round((recommendedCalories * 0.4) / 4);
-  const proteinG = Math.max(minProteinG, Math.min(maxProteinG, targetProteinG));
-
-  const fatRatio =
-    profile.fitnessGoal === 'fat_loss' || profile.fitnessGoal === 'body_recomposition' ? 0.28 : 0.27;
-  const minFatG = Math.max(35, Math.round(safeWeightKg * 0.6));
-  const maxFatAllowedG = Math.max(
-    minFatG,
-    Math.floor((recommendedCalories - proteinG * 4 - recommendedCalories * 0.2) / 9),
-  );
-  const fatG = Math.max(minFatG, Math.min(maxFatAllowedG, Math.round((recommendedCalories * fatRatio) / 9)));
-
-  const remainingCarbCalories = Math.max(0, recommendedCalories - proteinG * 4 - fatG * 9);
-  const carbsG = Math.max(50, Math.round(remainingCarbCalories / 4));
-
-  const macros = calculateMacroDistributionPercentages(proteinG, carbsG, fatG);
+  const macros = calculateMacroTargets({
+    calories: recommendedCalories,
+    trendWeightKg: safeWeightKg,
+    targetWeightKg: safeTargetKg,
+    proteinPerKgGoal: profile.proteinPerKgGoal ?? 2.0,
+  });
 
   const recommendedFibreG = Math.max(
     profile.sex === 'female' ? 25 : 30,
@@ -774,79 +1680,19 @@ export function calculateComprehensivePlan(
     Math.max(1600, Math.round((safeWeightKg * 30 + safeTrainingDays * 50) / 50) * 50),
   );
 
-  // Timeframe approximation
-  const deltaKg = round1(safeTargetKg - safeWeightKg);
-  const effectiveWeeklyChangeKg = round1((deficitOrSurplusKcal * 7) / 7700);
-  const approximationNote =
-    'Approximation only (based on ~7,700 kcal per kg body mass). Real-world weight loss or gain fluctuates due to metabolic adaptation, water retention, menstrual cycles, adherence, and lean mass shifts.';
-
-  let timeframe: TimeframeEstimate;
-  if (Math.abs(deltaKg) < 0.2) {
-    timeframe = {
-      status: 'reached',
-      deltaKg: 0,
-      effectiveWeeklyChangeKg,
-      estimatedWeeks: 0,
-      estimatedMonths: 0,
-      projectedDateIso: referenceIso,
-      summaryText: 'Current weight is already at your target weight.',
-      approximationNote,
-    };
-  } else if (profile.fitnessGoal === 'maintenance') {
-    timeframe = {
-      status: 'maintain',
-      deltaKg,
-      effectiveWeeklyChangeKg: 0,
-      estimatedWeeks: null,
-      estimatedMonths: null,
-      projectedDateIso: null,
-      summaryText: 'Maintenance targets are designed to keep your weight steady rather than shift toward a new target.',
-      approximationNote,
-    };
-  } else if (deltaKg < 0 && deficitOrSurplusKcal < -25) {
-    const absWeekly = (Math.abs(deficitOrSurplusKcal) * 7) / 7700;
-    const weeks = round1(Math.abs(deltaKg) / absWeekly);
-    const months = round1(weeks / 4.345);
-    timeframe = {
-      status: 'loss',
-      deltaKg,
-      effectiveWeeklyChangeKg: round1(absWeekly),
-      estimatedWeeks: weeks,
-      estimatedMonths: months,
-      projectedDateIso: addDaysISO(referenceIso, Math.round(weeks * 7)),
-      summaryText: `Approx. ${weeks} weeks (~${months} months) at ~${round1(absWeekly)} kg/week loss.`,
-      approximationNote,
-    };
-  } else if (deltaKg > 0 && deficitOrSurplusKcal > 25) {
-    const absWeekly = (Math.abs(deficitOrSurplusKcal) * 7) / 7700;
-    const weeks = round1(deltaKg / absWeekly);
-    const months = round1(weeks / 4.345);
-    timeframe = {
-      status: 'gain',
-      deltaKg,
-      effectiveWeeklyChangeKg: round1(absWeekly),
-      estimatedWeeks: weeks,
-      estimatedMonths: months,
-      projectedDateIso: addDaysISO(referenceIso, Math.round(weeks * 7)),
-      summaryText: `Approx. ${weeks} weeks (~${months} months) at ~${round1(absWeekly)} kg/week gain.`,
-      approximationNote,
-    };
-  } else {
-    timeframe = {
-      status: 'mismatch',
-      deltaKg,
-      effectiveWeeklyChangeKg,
-      estimatedWeeks: null,
-      estimatedMonths: null,
-      projectedDateIso: null,
-      summaryText: 'Current calorie goal direction does not move toward your target weight.',
-      approximationNote,
-    };
-  }
+  const timeframe = simulateRealisticProjection({
+    profile: profileWithTrend,
+    trendWeightKg: safeWeightKg,
+    dailyCalories: recommendedCalories,
+    safetyFloor: minSafeCalories,
+    startingTdee: tdee,
+    referenceIso,
+  });
 
   return {
     calculatedAge,
     validation,
+    effectiveWeightKg: safeWeightKg,
     bmi,
     bmrMifflin,
     bmrKatchMcArdle,
@@ -854,6 +1700,10 @@ export function calculateComprehensivePlan(
     activeBmrFormula,
     activityMultiplier,
     tdee,
+    formulaTdee,
+    adaptiveTdee,
+    targetLossRatePctPerWeek,
+    targetLossRateKgPerWeek,
     recommendedCalories,
     minSafeCalories,
     safetyFloorApplied,
@@ -862,16 +1712,17 @@ export function calculateComprehensivePlan(
     recommendedFibreG,
     recommendedWaterMl,
     timeframe,
+    isMaintenanceWeekActive,
   };
 }
 
-export function calculateTdeeAndDeficit(profile: UserProfile, latestWeightKg?: number): {
+export function calculateTdeeAndDeficit(profile: UserProfile, trendWeightKg?: number): {
   bmr: number;
   tdee: number;
   suggestedDeficitCalories: number;
   estimatedWeeklyLossKg: number;
 } {
-  const weight = latestWeightKg ?? profile.currentWeightKg ?? profile.startWeightKg;
+  const weight = trendWeightKg ?? profile.currentWeightKg ?? profile.startWeightKg;
   const age = calculateAgeFromDob(profile.dateOfBirth) ?? profile.age;
   const bmrMifflin = calculateMifflinStJeorBmr(weight, profile.heightCm, age, profile.sex ?? 'female');
   const katch = calculateKatchMcArdleBmr(weight, profile.bodyFatPct ?? null);
@@ -879,9 +1730,10 @@ export function calculateTdeeAndDeficit(profile: UserProfile, latestWeightKg?: n
   const mult = profile.activityLevel
     ? getActivityMultiplierForLevel(profile.activityLevel)
     : profile.activityMultiplier;
-  const tdee = Math.round(bmr * mult);
-  const floor = profile.sex === 'male' ? 1500 : 1200;
-  const suggestedDeficitCalories = Math.max(floor, tdee - 420);
+  const tdee = profile.lastAdaptiveTdeeKcal ?? Math.round(bmr * mult);
+  const floor = calculateSafetyCalorieFloor(profile.sex ?? 'female', bmr);
+  const weeklyKg = ((profile.targetLossRatePctPerWeek || 0.7) / 100) * weight;
+  const suggestedDeficitCalories = Math.max(floor, Math.round(tdee - (weeklyKg * 7700) / 7));
   const dailyDeficit = Math.max(0, tdee - profile.calorieTarget);
   const estimatedWeeklyLossKg = round1((dailyDeficit * 7) / 7700);
   return {
@@ -971,18 +1823,6 @@ export function getStepTargetForDate(
   };
 }
 
-export function calculateRollingWeightAverage(
-  logs: WeightLogEntry[],
-  anchorDateIso: string,
-  windowDays: number,
-): number | null {
-  const minIso = addDaysISO(anchorDateIso, -(windowDays - 1));
-  const relevant = logs.filter((l) => l.date >= minIso && l.date <= anchorDateIso);
-  if (relevant.length === 0) return null;
-  const total = relevant.reduce((sum, l) => sum + l.weightKg, 0);
-  return round1(total / relevant.length);
-}
-
 export function getProgressiveOverloadSuggestion(
   exercise: ExerciseDefinition,
   previousLog: SessionExerciseLog | null,
@@ -990,7 +1830,7 @@ export function getProgressiveOverloadSuggestion(
   if (!previousLog || previousLog.skipped) {
     return {
       lastPerformanceText: 'No previous session logged yet',
-      suggestionText: `Target ${exercise.sets} × ${exercise.repMin}–${exercise.repMax} ${exercise.repUnit} at ${exercise.recommendedWeightKg} kg with controlled form.`,
+      suggestionText: `Choose a starting load that leaves ~3–4 reps in reserve (RIR) for ${exercise.sets} × ${exercise.repMin}–${exercise.repMax} ${exercise.repUnit}.`,
       suggestedWeightKg: exercise.recommendedWeightKg,
       suggestedReps: exercise.repMin,
       readyToIncrease: false,
@@ -1001,7 +1841,7 @@ export function getProgressiveOverloadSuggestion(
   if (completedSets.length === 0) {
     return {
       lastPerformanceText: 'Previous session had 0 completed sets',
-      suggestionText: `Start at ${exercise.recommendedWeightKg} kg for ${exercise.repMin} ${exercise.repUnit}.`,
+      suggestionText: `Start with a controlled load for ${exercise.repMin} ${exercise.repUnit}.`,
       suggestedWeightKg: exercise.recommendedWeightKg,
       suggestedReps: exercise.repMin,
       readyToIncrease: false,
@@ -1029,6 +1869,7 @@ export function getProgressiveOverloadSuggestion(
   }
 
   const allSetsHitCeiling =
+    maxWeight > 0 &&
     completedSets.length >= exercise.sets &&
     completedSets.every((s) => s.reps >= exercise.repMax && s.weightKg >= maxWeight);
 
@@ -1036,7 +1877,7 @@ export function getProgressiveOverloadSuggestion(
     const nextWeight = round1(maxWeight + exercise.incrementKg);
     return {
       lastPerformanceText,
-      suggestionText: `All sets reached ${exercise.repMax} reps. Increase to ${nextWeight} kg and reset to ${exercise.repMin} reps.`,
+      suggestionText: `All sets reached ${exercise.repMax} reps. Consider confirming +${exercise.incrementKg} kg (${nextWeight} kg) and resetting to ${exercise.repMin} reps.`,
       suggestedWeightKg: nextWeight,
       suggestedReps: exercise.repMin,
       readyToIncrease: true,
@@ -1047,7 +1888,10 @@ export function getProgressiveOverloadSuggestion(
   const nextRepTarget = Math.min(exercise.repMax, minRepsHit + 1);
   return {
     lastPerformanceText,
-    suggestionText: `Keep ${maxWeight} kg and aim for ${nextRepTarget}–${exercise.repMax} reps across all ${exercise.sets} sets before adding weight.`,
+    suggestionText:
+      maxWeight > 0
+        ? `Keep ${maxWeight} kg and aim for ${nextRepTarget}–${exercise.repMax} reps across all ${exercise.sets} sets before adding weight.`
+        : `Record your working weight and aim for ${exercise.repMin}–${exercise.repMax} reps.`,
     suggestedWeightKg: maxWeight,
     suggestedReps: nextRepTarget,
     readyToIncrease: false,
@@ -1065,12 +1909,17 @@ export function calculateTransformationStats(params: {
 }) {
   const { profile, todayIso, foodLogs, waterLogs, sessions, activityLogs, weightLogs } = params;
   const sortedWeights = [...weightLogs].sort((a, b) => a.date.localeCompare(b.date));
-  const latestWeight = sortedWeights.length > 0 ? sortedWeights[sortedWeights.length - 1].weightKg : profile.startWeightKg;
-  const weeklyAvgWeight = calculateRollingWeightAverage(sortedWeights, todayIso, 7) ?? latestWeight;
-  const monthlyAvgWeight = calculateRollingWeightAverage(sortedWeights, todayIso, 30) ?? latestWeight;
+  const latestWeight =
+    sortedWeights.length > 0
+      ? sortedWeights[sortedWeights.length - 1].weightKg
+      : profile.startWeightKg;
+  const trendResult = calculateEmaTrendWeight(sortedWeights, profile.startWeightKg, todayIso);
+  const trendWeightKg = trendResult.trendWeightKg;
+  const weeklyAvgWeight = calculateRollingWeightAverage(sortedWeights, todayIso, 7) ?? trendWeightKg;
+  const monthlyAvgWeight = calculateRollingWeightAverage(sortedWeights, todayIso, 30) ?? trendWeightKg;
   const goalMidpoint = round1((profile.targetWeightMinKg + profile.targetWeightMaxKg) / 2);
-  const totalWeightLost = round1(profile.startWeightKg - weeklyAvgWeight);
-  const remainingToGoal = round1(Math.max(0, weeklyAvgWeight - goalMidpoint));
+  const totalWeightLost = round1(profile.startWeightKg - trendWeightKg);
+  const remainingToGoal = round1(Math.max(0, trendWeightKg - goalMidpoint));
 
   // Nutrition consistency across logged days
   const foodByDate = new Map<string, FoodLogEntry[]>();
@@ -1118,7 +1967,6 @@ export function calculateTransformationStats(params: {
   const hydrationConsistencyPct =
     waterDays.length > 0 ? Math.round((waterTargetDays / waterDays.length) * 100) : 0;
 
-  // Training consistency: completed sessions vs scheduled non-rest days since startDate (6/7 ratio)
   const completedWorkouts = sessions.filter((s) => s.status === 'completed');
   const elapsedDays = Math.max(1, daysBetweenISO(profile.startDate, todayIso) + 1);
   let scheduledTrainingDays = 0;
@@ -1131,7 +1979,6 @@ export function calculateTransformationStats(params: {
       ? Math.min(100, Math.round((completedWorkouts.length / scheduledTrainingDays) * 100))
       : 0;
 
-  // Steps & Cardio consistency
   const avgDailySteps =
     activityLogs.length > 0
       ? Math.round(activityLogs.reduce((sum, a) => sum + a.steps, 0) / activityLogs.length)
@@ -1153,6 +2000,8 @@ export function calculateTransformationStats(params: {
 
   return {
     latestWeight,
+    trendWeightKg,
+    trendMethod: trendResult.method,
     weeklyAvgWeight,
     monthlyAvgWeight,
     goalMidpoint,

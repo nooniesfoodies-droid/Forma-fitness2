@@ -1,20 +1,29 @@
 import type {
   ActiveWorkoutDraft,
   ActivityLogEntry,
+  ConfirmedProgressionDecision,
   CustomWorkoutPlan,
+  DayOfWeek,
   FoodLogEntry,
   HistoricalTargetSnapshot,
   MeasurementLogEntry,
+  MenstrualCycleLog,
   ProgressPhotoEntry,
   RecapViewState,
+  RecoveryCheckInLog,
   SavedMealTemplate,
   UserProfile,
   WaterLogEntry,
+  WeeklyCheckInRecord,
   WeightLogEntry,
   WorkoutSession,
 } from '../types/fitness';
 import { createSeedBundle } from '../data/seedData';
-import { formatDateISO, normalizeProfile } from '../utils/calculations';
+import {
+  calculateEmaTrendWeight,
+  formatDateISO,
+  normalizeProfile,
+} from '../utils/calculations';
 
 const DB_NAME = 'forma_fitness_pwa_db';
 const DB_VERSION = 1;
@@ -28,6 +37,12 @@ export interface FullAppData {
   customWorkouts: CustomWorkoutPlan[];
   activeWorkoutDraft: ActiveWorkoutDraft | null;
   exerciseSwaps: Record<string, string>;
+  scheduleOverrides?: Partial<Record<DayOfWeek, DayOfWeek>>;
+  weeklyCheckIns?: WeeklyCheckInRecord[];
+  recoveryLogs?: RecoveryCheckInLog[];
+  cycleLogs?: MenstrualCycleLog[];
+  confirmedProgressions?: Record<string, ConfirmedProgressionDecision>;
+  manualDeloadWeekKey?: string | null;
   activityLogs: ActivityLogEntry[];
   weightLogs: WeightLogEntry[];
   measurementLogs: MeasurementLogEntry[];
@@ -124,6 +139,47 @@ function normalizeCustomWorkouts(raw: unknown): CustomWorkoutPlan[] {
     }));
 }
 
+function normalizeLoadedAppData(raw: Partial<FullAppData>, todayIso: string): FullAppData {
+  const weightLogs = Array.isArray(raw.weightLogs) ? raw.weightLogs : [];
+  const fallbackWeight =
+    raw.profile?.currentWeightKg ?? raw.profile?.startWeightKg ?? 65;
+  const trendWeightKg =
+    weightLogs.length > 0
+      ? calculateEmaTrendWeight(weightLogs, fallbackWeight, todayIso).trendWeightKg
+      : undefined;
+  const profile = normalizeProfile(raw.profile, todayIso, trendWeightKg);
+
+  return {
+    profile,
+    foodLogs: Array.isArray(raw.foodLogs) ? raw.foodLogs : [],
+    savedMeals: Array.isArray(raw.savedMeals) ? raw.savedMeals : [],
+    waterLogs: Array.isArray(raw.waterLogs) ? raw.waterLogs : [],
+    workoutSessions: Array.isArray(raw.workoutSessions) ? raw.workoutSessions : [],
+    customWorkouts: normalizeCustomWorkouts(raw.customWorkouts),
+    activeWorkoutDraft: raw.activeWorkoutDraft ?? null,
+    exerciseSwaps: raw.exerciseSwaps ?? {},
+    scheduleOverrides:
+      raw.scheduleOverrides && typeof raw.scheduleOverrides === 'object'
+        ? raw.scheduleOverrides
+        : {},
+    weeklyCheckIns: Array.isArray(raw.weeklyCheckIns) ? raw.weeklyCheckIns : [],
+    recoveryLogs: Array.isArray(raw.recoveryLogs) ? raw.recoveryLogs : [],
+    cycleLogs: Array.isArray(raw.cycleLogs) ? raw.cycleLogs : [],
+    confirmedProgressions:
+      raw.confirmedProgressions && typeof raw.confirmedProgressions === 'object'
+        ? raw.confirmedProgressions
+        : {},
+    manualDeloadWeekKey:
+      typeof raw.manualDeloadWeekKey === 'string' ? raw.manualDeloadWeekKey : null,
+    activityLogs: Array.isArray(raw.activityLogs) ? raw.activityLogs : [],
+    weightLogs,
+    measurementLogs: Array.isArray(raw.measurementLogs) ? raw.measurementLogs : [],
+    progressPhotos: Array.isArray(raw.progressPhotos) ? raw.progressPhotos : [],
+    targetHistory: normalizeTargetHistory(raw.targetHistory, profile),
+    recapState: normalizeRecapState(raw.recapState),
+  };
+}
+
 function openDatabase(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     const req = indexedDB.open(DB_NAME, DB_VERSION);
@@ -141,6 +197,7 @@ function openDatabase(): Promise<IDBDatabase> {
 let writeQueue: Promise<void> = Promise.resolve();
 
 export async function loadAppDataFromIDB(): Promise<FullAppData> {
+  const todayIso = formatDateISO();
   try {
     const db = await openDatabase();
     const raw = await new Promise<FullAppData | undefined>((resolve, reject) => {
@@ -153,18 +210,7 @@ export async function loadAppDataFromIDB(): Promise<FullAppData> {
     });
     db.close();
     if (raw && raw.profile) {
-      const latestWt =
-        Array.isArray(raw.weightLogs) && raw.weightLogs.length > 0
-          ? [...raw.weightLogs].sort((a, b) => b.date.localeCompare(a.date))[0].weightKg
-          : undefined;
-      const profile = normalizeProfile(raw.profile, formatDateISO(), latestWt);
-      return {
-        ...raw,
-        profile,
-        customWorkouts: normalizeCustomWorkouts(raw.customWorkouts),
-        targetHistory: normalizeTargetHistory(raw.targetHistory, profile),
-        recapState: normalizeRecapState(raw.recapState),
-      };
+      return normalizeLoadedAppData(raw, todayIso);
     }
   } catch {
     // Fall back to localStorage mirror or initial seed
@@ -175,25 +221,14 @@ export async function loadAppDataFromIDB(): Promise<FullAppData> {
     if (ls) {
       const parsed = JSON.parse(ls) as FullAppData;
       if (parsed && parsed.profile) {
-        const latestWt =
-          Array.isArray(parsed.weightLogs) && parsed.weightLogs.length > 0
-            ? [...parsed.weightLogs].sort((a, b) => b.date.localeCompare(a.date))[0].weightKg
-            : undefined;
-        const profile = normalizeProfile(parsed.profile, formatDateISO(), latestWt);
-        return {
-          ...parsed,
-          profile,
-          customWorkouts: normalizeCustomWorkouts(parsed.customWorkouts),
-          targetHistory: normalizeTargetHistory(parsed.targetHistory, profile),
-          recapState: normalizeRecapState(parsed.recapState),
-        };
+        return normalizeLoadedAppData(parsed, todayIso);
       }
     }
   } catch {
     // Ignore storage read failure
   }
 
-  const seed = createSeedBundle(formatDateISO());
+  const seed = createSeedBundle(todayIso);
   const initial: FullAppData = {
     profile: seed.profile,
     foodLogs: seed.foodLogs,
@@ -203,6 +238,12 @@ export async function loadAppDataFromIDB(): Promise<FullAppData> {
     customWorkouts: [],
     activeWorkoutDraft: null,
     exerciseSwaps: {},
+    scheduleOverrides: {},
+    weeklyCheckIns: [],
+    recoveryLogs: [],
+    cycleLogs: [],
+    confirmedProgressions: {},
+    manualDeloadWeekKey: null,
     activityLogs: seed.activityLogs,
     weightLogs: seed.weightLogs,
     measurementLogs: seed.measurementLogs,
@@ -235,7 +276,6 @@ export function saveAppDataToIDB(data: FullAppData): Promise<void> {
         db.close();
       }
     } catch {
-      // Fallback mirror in localStorage for environments restricting IDB
       try {
         localStorage.setItem(STATE_KEY, JSON.stringify(data));
       } catch {
@@ -258,6 +298,12 @@ export function createFreshDayOneData(existingProfile?: UserProfile): FullAppDat
     startDate: today,
     startWeightKg: startWt,
     currentWeightKg: startWt,
+    lastCheckInDate: null,
+    lastAdaptiveTdeeKcal: null,
+    lastAdaptiveTdeeUpdatedDate: null,
+    activeMaintenanceWeekStart: null,
+    dietingWeeksCompleted: 0,
+    dismissedCheckInWeekKey: null,
   };
   return {
     profile,
@@ -268,8 +314,25 @@ export function createFreshDayOneData(existingProfile?: UserProfile): FullAppDat
     customWorkouts: [],
     activeWorkoutDraft: null,
     exerciseSwaps: {},
-    activityLogs: [{ date: today, steps: 0, walkingMinutes: 0, walkingDistanceKm: 0, cyclingMinutes: 0, cardioCompleted: false }],
-    weightLogs: [{ id: `wt-${today}`, date: today, weightKg: startWt, note: 'Day 1 starting weigh-in' }],
+    scheduleOverrides: {},
+    weeklyCheckIns: [],
+    recoveryLogs: [],
+    cycleLogs: [],
+    confirmedProgressions: {},
+    manualDeloadWeekKey: null,
+    activityLogs: [
+      {
+        date: today,
+        steps: 0,
+        walkingMinutes: 0,
+        walkingDistanceKm: 0,
+        cyclingMinutes: 0,
+        cardioCompleted: false,
+      },
+    ],
+    weightLogs: [
+      { id: `wt-${today}`, date: today, weightKg: startWt, note: 'Day 1 starting weigh-in' },
+    ],
     measurementLogs: [],
     progressPhotos: [],
     targetHistory: [buildSnapshotFromProfile(profile, today)],
@@ -281,31 +344,102 @@ export function createFreshDayOneData(existingProfile?: UserProfile): FullAppDat
   };
 }
 
+export function sanitizeBackupForExport(data: FullAppData): FullAppData {
+  // Never include any AI scan photo thumbnails or API keys in exported backups.
+  const sanitizedFoodLogs = data.foodLogs.map((entry) => {
+    if (entry.isScanThumbnail || entry.mealBreakdown?.isAiScan) {
+      const rest = { ...entry };
+      delete rest.photoDataUrl;
+      delete rest.isScanThumbnail;
+      return rest;
+    }
+    return entry;
+  });
+
+  // Explicitly ensure no stray credential property ever slips onto profile or root
+  const cleanProfile: UserProfile = { ...data.profile };
+  delete (cleanProfile as unknown as Record<string, unknown>).geminiApiKey;
+
+  return {
+    ...data,
+    profile: cleanProfile,
+    foodLogs: sanitizedFoodLogs,
+  };
+}
+
 export function validateBackupJson(rawText: string): FullAppData {
   const parsed = JSON.parse(rawText) as Partial<FullAppData>;
-  if (!parsed || typeof parsed !== 'object' || !parsed.profile || typeof parsed.profile.calorieTarget !== 'number') {
+  if (
+    !parsed ||
+    typeof parsed !== 'object' ||
+    !parsed.profile ||
+    typeof parsed.profile.calorieTarget !== 'number'
+  ) {
     throw new Error('Invalid backup file format. Expected a Forma JSON export.');
   }
-  const weightLogs = Array.isArray(parsed.weightLogs) ? parsed.weightLogs : [];
-  const latestWt =
-    weightLogs.length > 0
-      ? [...weightLogs].sort((a, b) => b.date.localeCompare(a.date))[0].weightKg
-      : undefined;
-  const profile = normalizeProfile(parsed.profile, formatDateISO(), latestWt);
-  return {
-    profile,
-    foodLogs: Array.isArray(parsed.foodLogs) ? parsed.foodLogs : [],
-    savedMeals: Array.isArray(parsed.savedMeals) ? parsed.savedMeals : [],
-    waterLogs: Array.isArray(parsed.waterLogs) ? parsed.waterLogs : [],
-    workoutSessions: Array.isArray(parsed.workoutSessions) ? parsed.workoutSessions : [],
-    customWorkouts: normalizeCustomWorkouts(parsed.customWorkouts),
-    activeWorkoutDraft: parsed.activeWorkoutDraft ?? null,
-    exerciseSwaps: parsed.exerciseSwaps ?? {},
-    activityLogs: Array.isArray(parsed.activityLogs) ? parsed.activityLogs : [],
-    weightLogs,
-    measurementLogs: Array.isArray(parsed.measurementLogs) ? parsed.measurementLogs : [],
-    progressPhotos: Array.isArray(parsed.progressPhotos) ? parsed.progressPhotos : [],
-    targetHistory: normalizeTargetHistory(parsed.targetHistory, profile),
-    recapState: normalizeRecapState(parsed.recapState),
-  };
+  return normalizeLoadedAppData(parsed, formatDateISO());
+}
+
+const GEMINI_API_KEY_STORAGE_KEY = 'forma_gemini_api_key_v1';
+
+export async function loadGeminiApiKey(): Promise<string> {
+  try {
+    const db = await openDatabase();
+    const val = await new Promise<string | undefined>((resolve, reject) => {
+      const tx = db.transaction(SINGLE_STORE, 'readonly');
+      const store = tx.objectStore(SINGLE_STORE);
+      const req = store.get(GEMINI_API_KEY_STORAGE_KEY);
+      req.onsuccess = () => resolve(typeof req.result === 'string' ? req.result : undefined);
+      req.onerror = () => reject(req.error);
+      tx.onabort = () => reject(tx.error ?? new Error('IndexedDB read aborted'));
+    });
+    db.close();
+    if (typeof val === 'string') return val.trim();
+  } catch {
+    // Fall back if IndexedDB unavailable
+  }
+
+  try {
+    return (localStorage.getItem(GEMINI_API_KEY_STORAGE_KEY) ?? '').trim();
+  } catch {
+    return '';
+  }
+}
+
+export async function saveGeminiApiKey(rawKey: string): Promise<string> {
+  const trimmed = rawKey.trim();
+  try {
+    const db = await openDatabase();
+    try {
+      await new Promise<void>((resolve, reject) => {
+        const tx = db.transaction(SINGLE_STORE, 'readwrite');
+        const store = tx.objectStore(SINGLE_STORE);
+        if (trimmed) {
+          store.put(trimmed, GEMINI_API_KEY_STORAGE_KEY);
+        } else {
+          store.delete(GEMINI_API_KEY_STORAGE_KEY);
+        }
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error ?? new Error('IndexedDB write failed'));
+        tx.onabort = () => reject(tx.error ?? new Error('IndexedDB write aborted'));
+      });
+    } finally {
+      db.close();
+    }
+  } catch {
+    try {
+      if (trimmed) {
+        localStorage.setItem(GEMINI_API_KEY_STORAGE_KEY, trimmed);
+      } else {
+        localStorage.removeItem(GEMINI_API_KEY_STORAGE_KEY);
+      }
+    } catch {
+      // Ignore storage error
+    }
+  }
+  return trimmed;
+}
+
+export async function clearGeminiApiKey(): Promise<void> {
+  await saveGeminiApiKey('');
 }

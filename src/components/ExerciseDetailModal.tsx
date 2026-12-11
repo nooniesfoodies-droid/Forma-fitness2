@@ -99,7 +99,10 @@ export const ExerciseDetailModal: React.FC = () => {
               <div className="text-sm font-bold font-mono mt-0.5">
                 {exercise.recommendedWeightKg > 0
                   ? `${exercise.recommendedWeightKg} kg`
-                  : 'Bodyweight'}
+                  : exercise.category === 'cardio' ||
+                    exercise.equipment.toLowerCase().includes('bodyweight')
+                  ? 'Bodyweight'
+                  : 'Choose ~3–4 RIR'}
               </div>
             </div>
             <div className="rounded-xl bg-[#FAF9F7] dark:bg-[#0F1115] border border-[#E6E3DD] dark:border-[#262A34] p-3">

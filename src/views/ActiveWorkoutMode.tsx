@@ -67,6 +67,7 @@ function playRestCompleteCue(soundEnabled: boolean, vibEnabled: boolean) {
 export const ActiveWorkoutMode: React.FC = () => {
   const {
     data,
+    phaseInfo,
     updateActiveDraft,
     finishActiveWorkout,
     cancelActiveWorkout,
@@ -246,7 +247,7 @@ export const ActiveWorkoutMode: React.FC = () => {
       )
     : null;
 
-  const updateCurrentSetValues = (weightKg: number, reps: number) => {
+  const updateCurrentSetValues = (weightKg: number, reps: number, rir?: number) => {
     updateActiveDraft((prev) => {
       const nextExercises = prev.session.exercises.map((ex, eIdx) => {
         if (eIdx !== prev.currentExerciseIdx) return ex;
@@ -254,7 +255,12 @@ export const ActiveWorkoutMode: React.FC = () => {
           ...ex,
           sets: ex.sets.map((s, sIdx) =>
             sIdx === prev.currentSetIdx
-              ? { ...s, weightKg: Math.max(0, Math.round(weightKg * 10) / 10), reps: Math.max(0, Math.round(reps)) }
+              ? {
+                  ...s,
+                  weightKg: Math.max(0, Math.round(weightKg * 10) / 10),
+                  reps: Math.max(0, Math.round(reps)),
+                  rir: rir !== undefined ? Math.max(0, Math.min(5, Math.round(rir))) : s.rir,
+                }
               : s,
           ),
         };
@@ -465,6 +471,16 @@ export const ActiveWorkoutMode: React.FC = () => {
 
         {/* Exercise Title & Overload Cue */}
         <div>
+          <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold text-[#2E6F5E] dark:text-[#4BA38B] mb-1">
+            <span>{session.phaseLabel ?? phaseInfo.phaseName}</span>
+            <span>·</span>
+            <span>{phaseInfo.targetRirRange}</span>
+            {(session.isDeload || phaseInfo.isDeloadWeek) && (
+              <span className="rounded-md bg-[#C98A55]/15 text-[#9A5B25] dark:text-[#F0B984] px-2 py-0.5">
+                Deload Week (85% load · no auto-bump)
+              </span>
+            )}
+          </div>
           <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-balance">
             {currentExLog.exerciseName}
           </h2>
@@ -726,6 +742,43 @@ export const ActiveWorkoutMode: React.FC = () => {
                 </div>
               </div>
             </div>
+
+            {/* RIR (Reps in Reserve) Selector */}
+            {currentExLog.repUnit === 'reps' && (
+              <div className="rounded-xl bg-[#FAF9F7] dark:bg-[#0F1115] border border-[#E6E3DD] dark:border-[#262A34] p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div>
+                  <div className="text-xs font-medium text-[#18191B] dark:text-[#F3F4F6]">
+                    Effort · Reps in Reserve (RIR)
+                  </div>
+                  <div className="text-[11px] text-[#6B7280] dark:text-[#9CA3AF]">
+                    Target for this block: {phaseInfo.targetRirRange}
+                  </div>
+                </div>
+                <div className="flex items-center gap-1.5" role="group" aria-label="Reps in reserve">
+                  {[0, 1, 2, 3, 4, 5].map((rirVal) => {
+                    const selectedRir = currentSet.rir ?? phaseInfo.targetRirDefault;
+                    const active = selectedRir === rirVal;
+                    return (
+                      <button
+                        key={rirVal}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() =>
+                          updateCurrentSetValues(currentSet.weightKg, currentSet.reps, rirVal)
+                        }
+                        className={`w-9 h-9 rounded-lg text-xs font-mono font-bold border transition-colors ${
+                          active
+                            ? 'bg-[#2E6F5E] border-[#2E6F5E] text-white'
+                            : 'bg-white dark:bg-[#171A21] border-[#E6E3DD] dark:border-[#262A34] text-[#6B7280]'
+                        }`}
+                      >
+                        {rirVal}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
           </section>
         )}
 

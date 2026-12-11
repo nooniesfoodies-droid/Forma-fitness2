@@ -12,17 +12,51 @@ import {
   PLATE_FILENAMES,
 } from './exerciseLibrary';
 
-test('Exercise library contains all 56 exercises (28 primary + 28 alternatives)', () => {
+import { WEEKLY_WORKOUT_SPLIT } from '../data/workoutProgram';
+
+test('Exercise library contains all 60 exercises (30 primary + 30 alternatives)', () => {
   const catalog = flattenExerciseLibrary();
   const primary = catalog.filter((e) => !e.isAlternative);
   const alt = catalog.filter((e) => e.isAlternative);
-  assert.equal(catalog.length, 56);
-  assert.equal(primary.length, 28);
-  assert.equal(alt.length, 28);
+  assert.equal(catalog.length, 60);
+  assert.equal(primary.length, 30);
+  assert.equal(alt.length, 30);
 
   // Every ID must be unique
   const uniqueIds = new Set(catalog.map((e) => e.id));
-  assert.equal(uniqueIds.size, 56);
+  assert.equal(uniqueIds.size, 60);
+
+  // Day-1 starting loads default to 0 so users record their baseline
+  for (const ex of primary) {
+    assert.equal(ex.recommendedWeightKg, 0, `Expected Day-1 recommendedWeightKg=0 for ${ex.id}`);
+  }
+});
+
+test('Monday through Thursday match exact 26-week programme specifications', () => {
+  const monday = WEEKLY_WORKOUT_SPLIT.find((d) => d.day === 'Monday');
+  const tuesday = WEEKLY_WORKOUT_SPLIT.find((d) => d.day === 'Tuesday');
+  const wednesday = WEEKLY_WORKOUT_SPLIT.find((d) => d.day === 'Wednesday');
+  const thursday = WEEKLY_WORKOUT_SPLIT.find((d) => d.day === 'Thursday');
+
+  assert.equal(monday?.exercises.length, 6);
+  assert.equal(monday?.exercises[0].id, 'bb-bent-over-row');
+  assert.equal(monday?.exercises[0].sets, 3);
+  assert.equal(monday?.exercises[0].restSeconds, 120);
+
+  assert.equal(tuesday?.exercises.length, 6);
+  assert.equal(tuesday?.exercises[0].id, 'bb-hip-thrust');
+  assert.equal(tuesday?.exercises[0].restSeconds, 150);
+
+  assert.equal(wednesday?.exercises.length, 5);
+  assert.equal(wednesday?.exercises[2].id, 'plank');
+
+  assert.equal(thursday?.exercises.length, 6);
+  assert.equal(thursday?.exercises[0].id, 'single-arm-db-row');
+  assert.equal(thursday?.exercises[5].id, 'ez-skullcrusher');
+
+  // Legacy exercise IDs resolve cleanly to the new catalog
+  assert.equal(findCatalogExerciseById('db-calf-raise')?.id, 'standing-calf-raises');
+  assert.equal(findCatalogExerciseById('kb-goblet-squat')?.id, 'goblet-squat');
 });
 
 test('100% of exercises have verified local .jpg illustrations, arrows, breathing, mistakes, and safety tips', () => {
@@ -53,6 +87,13 @@ test('100% of exercises have verified local .jpg illustrations, arrows, breathin
     assert.ok(alts.length > 0, `Expected same-muscle alternatives for ${ex.id}`);
     assert.equal(findCatalogExerciseById(ex.id)?.name, ex.name);
   }
+
+  assert.equal(getExerciseIllustrationSpec('side-lying-hip-abduction')?.plateKey, 'side_lying_hip_abduction');
+  assert.equal(getExerciseIllustrationSpec('dead-bug')?.plateKey, 'dead_bug');
+  assert.equal(getExerciseIllustrationSpec('reverse-crunch')?.plateKey, 'reverse_crunch');
+  assert.equal(getExerciseIllustrationSpec('side-plank')?.plateKey, 'side_plank');
+  assert.equal(getExerciseIllustrationSpec('db-pullover')?.plateKey, 'dumbbell_pullover');
+  assert.equal(getExerciseIllustrationSpec('ball-hamstring-curl')?.plateKey, 'sliding_hamstring_curl');
 });
 
 test('Exercise library filtering works by query, category, and muscle group', () => {
@@ -63,7 +104,7 @@ test('Exercise library filtering works by query, category, and muscle group', ()
   const cardio = filterExerciseLibrary({ category: 'cardio' });
   assert.ok(cardio.every((e) => e.category === 'cardio'));
   assert.ok(cardio.some((e) => e.id === 'treadmill-intervals'));
-  assert.ok(cardio.some((e) => e.id === 'bike-intervals'));
+  assert.ok(cardio.some((e) => e.id === 'cardio-walk-cycle'));
 
   const queryMatch = filterExerciseLibrary({ query: 'skullcrusher' });
   assert.ok(queryMatch.some((e) => e.id === 'ez-skullcrusher'));

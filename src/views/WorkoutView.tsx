@@ -33,6 +33,10 @@ import type {
 } from '../types/fitness';
 import { getDayOfWeekFromISO, getProgressiveOverloadSuggestion } from '../utils/calculations';
 import {
+  evaluateProgressionCandidate,
+  getAvailableSwapDays,
+} from '../utils/programmeEngine';
+import {
   filterExerciseLibrary,
   findCatalogExerciseById,
   flattenExerciseLibrary,
@@ -56,6 +60,13 @@ export const WorkoutView: React.FC = () => {
     swapExerciseInProgram,
     getLastExercisePerformance,
     openExerciseDetail,
+    phaseInfo,
+    getResolvedWorkoutPlanForDay,
+    setDayScheduleOverride,
+    resetScheduleOverrides,
+    toggleManualDeload,
+    logRecoveryCheckIn,
+    confirmExerciseProgression,
   } = useApp();
 
   const [activeTab, setActiveTab] = useState<WorkoutSubTab>('split');
@@ -79,9 +90,27 @@ export const WorkoutView: React.FC = () => {
   const [pickerMuscle, setPickerMuscle] = useState<MuscleGroup | 'all'>('all');
   const [builderError, setBuilderError] = useState<string | null>(null);
 
+  const [showRecoveryForm, setShowRecoveryForm] = useState(false);
+  const existingRecovery = useMemo(
+    () => (data.recoveryLogs ?? []).find((r) => r.date === selectedDate),
+    [data.recoveryLogs, selectedDate],
+  );
+  const [recEnergy, setRecEnergy] = useState<1 | 2 | 3 | 4 | 5>(existingRecovery?.energy ?? 4);
+  const [recSoreness, setRecSoreness] = useState<1 | 2 | 3 | 4 | 5>(existingRecovery?.soreness ?? 2);
+  const [recSleep, setRecSleep] = useState(String(existingRecovery?.sleepHours ?? 7.5));
+  const [recoverySavedMsg, setRecoverySavedMsg] = useState<string | null>(null);
+
   useEffect(() => {
     setSelectedDay(getDayOfWeekFromISO(selectedDate));
   }, [selectedDate]);
+
+  useEffect(() => {
+    if (existingRecovery) {
+      setRecEnergy(existingRecovery.energy);
+      setRecSoreness(existingRecovery.soreness);
+      setRecSleep(String(existingRecovery.sleepHours));
+    }
+  }, [existingRecovery]);
 
   const allLibraryExercises = useMemo(() => flattenExerciseLibrary(), []);
 
@@ -108,10 +137,19 @@ export const WorkoutView: React.FC = () => {
     return <ActiveWorkoutMode />;
   }
 
-  const plan = WEEKLY_WORKOUT_SPLIT.find((p) => p.day === selectedDay) ?? WEEKLY_WORKOUT_SPLIT[0];
+  const plan = getResolvedWorkoutPlanForDay(selectedDay);
+  const hasScheduleOverrides = Object.keys(data.scheduleOverrides ?? {}).length > 0;
+  const currentTemplateForSelectedDay = data.scheduleOverrides?.[selectedDay] ?? selectedDay;
   const hasDraft = Boolean(data.activeWorkoutDraft);
   const completedToday = data.workoutSessions.find(
     (s) => s.date === selectedDate && s.status === 'completed' && s.day === selectedDay,
+  );
+  const completedSessionsDesc = useMemo(
+    () =>
+      [...data.workoutSessions]
+        .filter((s) => s.status === 'completed')
+        .sort((a, b) => b.date.localeCompare(a.date)),
+    [data.workoutSessions],
   );
 
   const openCreateBuilder = () => {
@@ -282,14 +320,121 @@ export const WorkoutView: React.FC = () => {
       {/* TAB 1: WEEKLY SPLIT */}
       {activeTab === 'split' && (
         <>
+          {/* 26-Week Periodization Phase & Deload Strip */}
+          <section className="rounded-2xl border border-[#E6E3DD] dark:border-[#262A34] bg-white dark:bg-[#171A21] p-4 space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div className="space-y-0.5">
+                <div className="flex flex-wrap items-center gap-2 text-xs font-bold text-[#2E6F5E] dark:text-[#4BA38B]">
+                  <span>{phaseInfo.phaseName}</span>
+                  <span aria-hidden="true">·</span>
+                  <span>Target Effort: {phaseInfo.targetRirRange}</span>
+                </div>
+                <p className="text-xs text-[#6B7280] dark:text-[#9CA3AF]">
+                  {phaseInfo.guidanceNote}
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setShowRecoveryForm((v) => !v)}
+                  className="rounded-xl border border-[#E6E3DD] dark:border-[#262A34] px-3 py-2 text-xs font-semibold hover:bg-[#F5F3EF] dark:hover:bg-[#1F242E] min-h-[38px]"
+                >
+                  Recovery Check-In
+                </button>
+                <button
+                  type="button"
+                  onClick={toggleManualDeload}
+                  className={`rounded-xl px-3 py-2 text-xs font-semibold min-h-[38px] border ${
+                    phaseInfo.isDeloadWeek
+                      ? 'bg-[#C98A55]/15 border-[#C98A55]/40 text-[#9A5B25] dark:text-[#F0B984]'
+                      : 'border-[#E6E3DD] dark:border-[#262A34] hover:bg-[#F5F3EF] dark:hover:bg-[#1F242E]'
+                  }`}
+                >
+                  {phaseInfo.isDeloadWeek ? 'Deload Active (Toggle)' : 'Enable Deload Week'}
+                </button>
+              </div>
+            </div>
+
+            {showRecoveryForm && (
+              <div className="pt-3 border-t border-[#E6E3DD] dark:border-[#262A34] grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
+                <div>
+                  <label htmlFor="rec-energy" className="block text-[11px] font-medium mb-1">
+                    Energy (1–5)
+                  </label>
+                  <select
+                    id="rec-energy"
+                    value={recEnergy}
+                    onChange={(e) => setRecEnergy(Number(e.target.value) as 1 | 2 | 3 | 4 | 5)}
+                    className="w-full rounded-xl border border-[#E6E3DD] dark:border-[#262A34] bg-[#FAF9F7] dark:bg-[#0F1115] px-2.5 py-2 text-xs"
+                  >
+                    {[1, 2, 3, 4, 5].map((n) => (
+                      <option key={n} value={n}>
+                        {n} {n === 1 ? '(Drained)' : n === 5 ? '(Fresh)' : ''}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label htmlFor="rec-soreness" className="block text-[11px] font-medium mb-1">
+                    Soreness (1–5)
+                  </label>
+                  <select
+                    id="rec-soreness"
+                    value={recSoreness}
+                    onChange={(e) => setRecSoreness(Number(e.target.value) as 1 | 2 | 3 | 4 | 5)}
+                    className="w-full rounded-xl border border-[#E6E3DD] dark:border-[#262A34] bg-[#FAF9F7] dark:bg-[#0F1115] px-2.5 py-2 text-xs"
+                  >
+                    {[1, 2, 3, 4, 5].map((n) => (
+                      <option key={n} value={n}>
+                        {n} {n === 1 ? '(None)' : n === 5 ? '(Very Sore)' : ''}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label htmlFor="rec-sleep" className="block text-[11px] font-medium mb-1">
+                    Sleep (hours)
+                  </label>
+                  <input
+                    id="rec-sleep"
+                    type="number"
+                    step="0.5"
+                    min="2"
+                    max="14"
+                    value={recSleep}
+                    onChange={(e) => setRecSleep(e.target.value)}
+                    className="w-full rounded-xl border border-[#E6E3DD] dark:border-[#262A34] bg-[#FAF9F7] dark:bg-[#0F1115] px-2.5 py-2 text-xs font-mono"
+                  />
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    logRecoveryCheckIn({
+                      date: selectedDate,
+                      energy: recEnergy,
+                      soreness: recSoreness,
+                      sleepHours: Math.max(2, Math.min(14, Number(recSleep) || 7)),
+                    });
+                    setRecoverySavedMsg('Recovery saved');
+                    window.setTimeout(() => setRecoverySavedMsg(null), 2000);
+                  }}
+                  className="rounded-xl bg-[#2E6F5E] text-white px-3 py-2 text-xs font-semibold hover:bg-[#24594B] min-h-[38px]"
+                >
+                  {recoverySavedMsg ?? 'Save Recovery'}
+                </button>
+              </div>
+            )}
+          </section>
+
           <div className="flex gap-2 overflow-x-auto pb-1">
-            {WEEKLY_WORKOUT_SPLIT.map((dayPlan) => {
-              const active = dayPlan.day === selectedDay;
+            {WEEKLY_WORKOUT_SPLIT.map((baseDayPlan) => {
+              const resolvedDay = getResolvedWorkoutPlanForDay(baseDayPlan.day);
+              const active = baseDayPlan.day === selectedDay;
               return (
                 <button
-                  key={dayPlan.day}
+                  key={baseDayPlan.day}
                   type="button"
-                  onClick={() => setSelectedDay(dayPlan.day)}
+                  onClick={() => setSelectedDay(baseDayPlan.day)}
                   className={`px-3.5 py-2.5 rounded-xl border text-left transition-colors shrink-0 min-w-[112px] ${
                     active
                       ? 'bg-[#2E6F5E] border-[#2E6F5E] text-white'
@@ -301,24 +446,53 @@ export const WorkoutView: React.FC = () => {
                       active ? 'text-white/80' : 'text-[#6B7280] dark:text-[#9CA3AF]'
                     }`}
                   >
-                    {dayPlan.day.slice(0, 3)}
+                    {baseDayPlan.day.slice(0, 3)}
                   </div>
-                  <div className="text-xs font-semibold truncate mt-0.5">{dayPlan.title}</div>
+                  <div className="text-xs font-semibold truncate mt-0.5">{resolvedDay.title}</div>
                 </button>
               );
             })}
           </div>
 
           <section className="rounded-3xl border border-[#E6E3DD] dark:border-[#262A34] bg-white dark:bg-[#171A21] shadow-[0_2px_12px_-4px_rgba(24,25,27,0.04)] p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="space-y-1">
+            <div className="space-y-1.5">
               <div className="text-xs text-[#6B7280] dark:text-[#9CA3AF]">
-                {plan.day} ·{' '}
+                {selectedDay} ·{' '}
                 {plan.isRestDay
                   ? 'Recovery'
                   : `${plan.exercises.length} exercises · ~${plan.estimatedMinutes} min`}
               </div>
               <h2 className="text-xl font-bold">{plan.title}</h2>
               <p className="text-sm text-[#525866] dark:text-[#A1A7B3]">{plan.focus}</p>
+              <div className="flex flex-wrap items-center gap-2 pt-1">
+                <label htmlFor="swap-day-select" className="text-[11px] text-[#6B7280] dark:text-[#9CA3AF]">
+                  Assign workout to {selectedDay}:
+                </label>
+                <select
+                  id="swap-day-select"
+                  value={currentTemplateForSelectedDay}
+                  onChange={(e) => setDayScheduleOverride(selectedDay, e.target.value as DayOfWeek)}
+                  className="rounded-lg border border-[#E6E3DD] dark:border-[#262A34] bg-[#FAF9F7] dark:bg-[#0F1115] px-2.5 py-1 text-xs"
+                >
+                  {getAvailableSwapDays().map((d) => {
+                    const tpl = WEEKLY_WORKOUT_SPLIT.find((p) => p.day === d);
+                    return (
+                      <option key={d} value={d}>
+                        {d} — {tpl?.title ?? d}
+                      </option>
+                    );
+                  })}
+                </select>
+                {hasScheduleOverrides && (
+                  <button
+                    type="button"
+                    onClick={resetScheduleOverrides}
+                    className="text-[11px] font-semibold text-[#2E6F5E] dark:text-[#4BA38B] hover:underline"
+                  >
+                    Reset Schedule Order
+                  </button>
+                )}
+              </div>
             </div>
 
             {!plan.isRestDay && (
@@ -331,7 +505,7 @@ export const WorkoutView: React.FC = () => {
                 )}
                 <button
                   type="button"
-                  onClick={() => startWorkout(plan.day)}
+                  onClick={() => startWorkout(selectedDay)}
                   className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#2E6F5E] px-5 py-3 text-sm font-semibold text-white hover:bg-[#24594B] transition-colors min-h-[44px]"
                 >
                   <Play className="w-4 h-4" />
@@ -360,7 +534,31 @@ export const WorkoutView: React.FC = () => {
                 const displayBreathing = activeAlt?.breathing ?? ex.breathing;
                 const displaySafety = activeAlt?.safetyTips ?? ex.safetyTips;
                 const prevPerf = getLastExercisePerformance(ex.id);
+                const lastSessionForEx =
+                  completedSessionsDesc.find((s) =>
+                    s.exercises.some(
+                      (item) => (item.exerciseId === ex.id || item.replacedWithId === ex.id) && !item.skipped,
+                    ),
+                  ) ?? null;
+                const confirmedEntry = data.confirmedProgressions?.[ex.id];
+                const progCandidate = evaluateProgressionCandidate(
+                  ex,
+                  lastSessionForEx,
+                  prevPerf,
+                  phaseInfo.isDeloadWeek,
+                );
+                const showProgressionConfirm =
+                  progCandidate &&
+                  (!confirmedEntry || confirmedEntry.approvedWeightKg < progCandidate.suggestedWeightKg);
                 const overload = getProgressiveOverloadSuggestion(ex, prevPerf);
+                const effectiveWeightDisplay =
+                  confirmedEntry && confirmedEntry.approvedWeightKg > 0
+                    ? `${confirmedEntry.approvedWeightKg} kg`
+                    : overload.suggestedWeightKg > 0
+                    ? `${overload.suggestedWeightKg} kg`
+                    : ex.category === 'cardio' || ex.equipment.toLowerCase().includes('bodyweight')
+                    ? 'Bodyweight'
+                    : 'Choose ~3–4 RIR';
                 const isOpen = expandedExId === ex.id;
 
                 return (
@@ -382,8 +580,8 @@ export const WorkoutView: React.FC = () => {
 
                       <div className="text-xs font-mono tabular-nums text-[#525866] dark:text-[#A1A7B3] shrink-0">
                         {ex.sets} × {ex.repMin === ex.repMax ? ex.repMin : `${ex.repMin}–${ex.repMax}`}{' '}
-                        {ex.repUnit} ·{' '}
-                        {ex.recommendedWeightKg > 0 ? `${overload.suggestedWeightKg} kg` : 'Bodyweight'} · Rest {ex.restSeconds}s
+                        {ex.repUnit}
+                        {ex.repNote ? ` ${ex.repNote}` : ''} · {effectiveWeightDisplay} · Rest {ex.restSeconds}s
                       </div>
                     </div>
 
@@ -393,6 +591,26 @@ export const WorkoutView: React.FC = () => {
                       primaryMuscles={displayPrimary}
                       secondaryMuscles={displaySecondary}
                     />
+
+                    {showProgressionConfirm && progCandidate && (
+                      <div className="rounded-xl border border-[#2E6F5E]/40 bg-[#2E6F5E]/10 dark:bg-[#4BA38B]/15 p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                        <div className="text-xs">
+                          <span className="font-semibold text-[#2E6F5E] dark:text-[#4BA38B]">
+                            Progression Ready:
+                          </span>{' '}
+                          {progCandidate.reason} Confirm {progCandidate.suggestedWeightKg} kg (+{progCandidate.incrementKg} kg) for next session?
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            confirmExerciseProgression(ex.id, progCandidate.suggestedWeightKg)
+                          }
+                          className="rounded-lg bg-[#2E6F5E] text-white px-3 py-1.5 text-xs font-semibold hover:bg-[#24594B] shrink-0"
+                        >
+                          Confirm {progCandidate.suggestedWeightKg} kg
+                        </button>
+                      </div>
+                    )}
 
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
                       <div className="text-xs space-y-0.5">
@@ -501,7 +719,7 @@ export const WorkoutView: React.FC = () => {
         </>
       )}
 
-      {/* TAB 2: COMPLETE EXERCISE LIBRARY (56 EXERCISES) */}
+      {/* TAB 2: COMPLETE EXERCISE LIBRARY (60 EXERCISES) */}
       {activeTab === 'library' && (
         <section className="space-y-4">
           <div className="rounded-3xl border border-[#E6E3DD] dark:border-[#262A34] bg-white dark:bg-[#171A21] p-5 space-y-4">

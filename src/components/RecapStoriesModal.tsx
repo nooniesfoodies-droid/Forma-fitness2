@@ -910,10 +910,10 @@ export const RecapStoriesModal: React.FC = () => {
                   Weight Trend &amp; Goal Progress
                 </div>
                 <h2 className="text-3xl font-bold tracking-tight text-white leading-tight">
-                  7-day rolling trend.
+                  Smoothed weight trend.
                 </h2>
                 <p className="text-sm text-[#B7CFD6]">
-                  Evaluating weekly averages filters out normal day-to-day hydration fluctuations.
+                  Day-to-day swings of 1–2 kg from water, salt, and your menstrual cycle are normal; smoothed weekly averages reveal your true trend.
                 </p>
               </div>
 

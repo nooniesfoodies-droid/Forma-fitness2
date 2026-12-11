@@ -9,8 +9,12 @@ import {
   ChevronUp,
   Download,
   Droplets,
+  Eye,
+  EyeOff,
+  ExternalLink,
   History,
   Info,
+  KeyRound,
   Monitor,
   Moon,
   Play,
@@ -26,7 +30,7 @@ import {
 import { BmiScaleBar, MacroDistributionChart } from '../components/Charts';
 import { PWAInstallButton } from '../components/PWAInstallButton';
 import { useApp } from '../context/AppContext';
-import { validateBackupJson } from '../db/idb';
+import { sanitizeBackupForExport, validateBackupJson } from '../db/idb';
 import type { ActivityLevel, FitnessGoal, Sex, ThemeMode, UserProfile } from '../types/fitness';
 import {
   ACTIVITY_LEVEL_OPTIONS,
@@ -46,13 +50,19 @@ export const SettingsView: React.FC = () => {
   const {
     data,
     todayIso,
+    trendWeightInfo,
+    weeklyCheckIn,
     updateProfile,
+    activateMaintenanceWeek,
+    endMaintenanceWeek,
     importFullBackup,
     resetToFreshDayOne,
     openDailyRecap,
     openWeeklyRecap,
+    geminiApiKey,
+    updateGeminiApiKey,
   } = useApp();
-  const { profile, weightLogs } = data;
+  const { profile, weightLogs, foodLogs } = data;
 
   const recentDailyDates = useMemo(
     () => listAvailableDailyRecapDates(data, todayIso, 14),
@@ -63,17 +73,14 @@ export const SettingsView: React.FC = () => {
     [data, todayIso],
   );
 
-  const latestWeightEntry = useMemo(() => {
-    if (weightLogs.length === 0) return null;
-    return [...weightLogs].sort((a, b) => b.date.localeCompare(a.date))[0];
-  }, [weightLogs]);
-
   // Personal Profile editable draft state
   const [nameInput, setNameInput] = useState(profile.name);
   const [dobInput, setDobInput] = useState(profile.dateOfBirth);
   const [sexInput, setSexInput] = useState<Sex>(profile.sex);
   const [heightInput, setHeightInput] = useState(String(profile.heightCm));
-  const [currentWeightInput, setCurrentWeightInput] = useState(String(profile.currentWeightKg));
+  const [currentWeightInput, setCurrentWeightInput] = useState(
+    String(trendWeightInfo.trendWeightKg || profile.currentWeightKg),
+  );
   const [targetWeightInput, setTargetWeightInput] = useState(String(profile.targetWeightKg));
   const [bodyFatInput, setBodyFatInput] = useState(
     profile.bodyFatPct !== null ? String(profile.bodyFatPct) : '',
@@ -81,7 +88,8 @@ export const SettingsView: React.FC = () => {
   const [activityInput, setActivityInput] = useState<ActivityLevel>(profile.activityLevel);
   const [trainingDaysInput, setTrainingDaysInput] = useState(String(profile.weeklyTrainingDays));
   const [goalInput, setGoalInput] = useState<FitnessGoal>(profile.fitnessGoal);
-  const [rateInput, setRateInput] = useState(String(profile.weightChangeRateKgPerWeek));
+  const [ratePctInput, setRatePctInput] = useState(String(profile.targetLossRatePctPerWeek));
+  const [proteinGoalInput, setProteinGoalInput] = useState(String(profile.proteinPerKgGoal));
   const [startDateInput, setStartDateInput] = useState(profile.startDate);
 
   // Manual nutritional & hydration target inputs
@@ -97,6 +105,16 @@ export const SettingsView: React.FC = () => {
   const [targetsStatusMsg, setTargetsStatusMsg] = useState<string | null>(null);
   const [backupStatusMsg, setBackupStatusMsg] = useState<string | null>(null);
   const [confirmFresh, setConfirmFresh] = useState(false);
+
+  // Gemini BYOK API Key state (stored strictly on-device in IndexedDB, never in backups)
+  const [geminiKeyInput, setGeminiKeyInput] = useState(geminiApiKey);
+  const [showGeminiKey, setShowGeminiKey] = useState(false);
+  const [testingKey, setTestingKey] = useState(false);
+  const [keyTestStatus, setKeyTestStatus] = useState<{ ok: boolean; message: string } | null>(null);
+
+  useEffect(() => {
+    setGeminiKeyInput(geminiApiKey);
+  }, [geminiApiKey]);
 
   useEffect(() => {
     if (!confirmFresh) return;
@@ -129,8 +147,11 @@ export const SettingsView: React.FC = () => {
       setTrainingDaysInput(String(profile.weeklyTrainingDays));
     }
     if (prev.fitnessGoal !== profile.fitnessGoal) setGoalInput(profile.fitnessGoal);
-    if (prev.weightChangeRateKgPerWeek !== profile.weightChangeRateKgPerWeek) {
-      setRateInput(String(profile.weightChangeRateKgPerWeek));
+    if (prev.targetLossRatePctPerWeek !== profile.targetLossRatePctPerWeek) {
+      setRatePctInput(String(profile.targetLossRatePctPerWeek));
+    }
+    if (prev.proteinPerKgGoal !== profile.proteinPerKgGoal) {
+      setProteinGoalInput(String(profile.proteinPerKgGoal));
     }
     if (prev.startDate !== profile.startDate) setStartDateInput(profile.startDate);
 
@@ -151,7 +172,8 @@ export const SettingsView: React.FC = () => {
     const trimmedBf = bodyFatInput.trim();
     const parsedBf = trimmedBf === '' ? null : Number(trimmedBf);
     const parsedDays = Number(trainingDaysInput);
-    const parsedRate = Number(rateInput);
+    const parsedRatePct = Number(ratePctInput);
+    const parsedProGoal = Number(proteinGoalInput);
 
     return {
       ...profile,
@@ -166,7 +188,8 @@ export const SettingsView: React.FC = () => {
       activityMultiplier: getActivityMultiplierForLevel(activityInput),
       weeklyTrainingDays: trainingDaysInput.trim() === '' ? NaN : parsedDays,
       fitnessGoal: goalInput,
-      weightChangeRateKgPerWeek: rateInput.trim() === '' ? NaN : parsedRate,
+      targetLossRatePctPerWeek: ratePctInput.trim() === '' ? NaN : parsedRatePct,
+      proteinPerKgGoal: proteinGoalInput.trim() === '' ? NaN : parsedProGoal,
       startDate: startDateInput || profile.startDate,
     };
   }, [
@@ -181,14 +204,19 @@ export const SettingsView: React.FC = () => {
     activityInput,
     trainingDaysInput,
     goalInput,
-    rateInput,
+    ratePctInput,
+    proteinGoalInput,
     startDateInput,
   ]);
 
-  // Automatically compute all scientific outputs as profile fields change
+  // Automatically compute all scientific outputs using EMA trend weight & adaptive TDEE
   const plan = useMemo(
-    () => calculateComprehensivePlan(draftProfile, todayIso),
-    [draftProfile, todayIso],
+    () =>
+      calculateComprehensivePlan(draftProfile, todayIso, {
+        weightLogs,
+        foodLogs,
+      }),
+    [draftProfile, todayIso, weightLogs, foodLogs],
   );
 
   // Live macro breakdown for the manual target fields
@@ -204,13 +232,16 @@ export const SettingsView: React.FC = () => {
 
   const buildValidatedProfilePatch = (targetDraft: UserProfile): Partial<UserProfile> => {
     const cleanTarget = round1(targetDraft.targetWeightKg);
+    const effectiveTrendWt =
+      weightLogs.length > 0 ? trendWeightInfo.trendWeightKg : round1(targetDraft.currentWeightKg);
+    const ratePct = Math.round(targetDraft.targetLossRatePctPerWeek * 100) / 100;
     return {
       name: targetDraft.name.trim(),
       dateOfBirth: targetDraft.dateOfBirth,
       age: plan.calculatedAge,
       sex: targetDraft.sex,
       heightCm: round1(targetDraft.heightCm),
-      currentWeightKg: round1(targetDraft.currentWeightKg),
+      currentWeightKg: effectiveTrendWt,
       targetWeightKg: cleanTarget,
       targetWeightMinKg: cleanTarget,
       targetWeightMaxKg: cleanTarget,
@@ -219,7 +250,9 @@ export const SettingsView: React.FC = () => {
       activityMultiplier: getActivityMultiplierForLevel(targetDraft.activityLevel),
       weeklyTrainingDays: Math.round(targetDraft.weeklyTrainingDays),
       fitnessGoal: targetDraft.fitnessGoal,
-      weightChangeRateKgPerWeek: Math.round(targetDraft.weightChangeRateKgPerWeek * 20) / 20,
+      targetLossRatePctPerWeek: ratePct,
+      weightChangeRateKgPerWeek: Math.round(((ratePct / 100) * effectiveTrendWt) * 100) / 100,
+      proteinPerKgGoal: Math.round(targetDraft.proteinPerKgGoal * 100) / 100,
       startDate: targetDraft.startDate,
     };
   };
@@ -235,22 +268,21 @@ export const SettingsView: React.FC = () => {
     window.setTimeout(() => setProfileStatusMsg(null), 2800);
   };
 
-  const handleUseLatestLoggedWeight = () => {
-    if (!latestWeightEntry) return;
-    const latestKg = round1(latestWeightEntry.weightKg);
-    setCurrentWeightInput(String(latestKg));
+  const handleUseTrendWeight = () => {
+    const trendKg = round1(trendWeightInfo.trendWeightKg);
+    setCurrentWeightInput(String(trendKg));
     const updatedDraft: UserProfile = {
       ...draftProfile,
-      currentWeightKg: latestKg,
+      currentWeightKg: trendKg,
     };
-    const nextPlan = calculateComprehensivePlan(updatedDraft, todayIso);
+    const nextPlan = calculateComprehensivePlan(updatedDraft, todayIso, { weightLogs, foodLogs });
     if (nextPlan.validation.valid) {
       updateProfile({
-        currentWeightKg: latestKg,
+        currentWeightKg: trendKg,
       });
     }
     setProfileStatusMsg(
-      `Recalculated using ${latestKg} kg weigh-in from ${latestWeightEntry.date}.`,
+      `Recalculated using smoothed ${trendWeightInfo.method === 'ema' ? 'EMA' : '7-day'} trend weight (${trendKg} kg).`,
     );
     window.setTimeout(() => setProfileStatusMsg(null), 3200);
   };
@@ -311,7 +343,8 @@ export const SettingsView: React.FC = () => {
   };
 
   const handleExportJson = () => {
-    const json = JSON.stringify(data, null, 2);
+    const safeBackup = sanitizeBackupForExport(data);
+    const json = JSON.stringify(safeBackup, null, 2);
     const blob = new Blob([json], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -319,6 +352,37 @@ export const SettingsView: React.FC = () => {
     a.download = `forma-backup-${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
     URL.revokeObjectURL(url);
+  };
+
+  const handleSaveGeminiKey = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleaned = geminiKeyInput.trim();
+    await updateGeminiApiKey(cleaned);
+    setKeyTestStatus(
+      cleaned
+        ? { ok: true, message: 'Gemini API key saved on this device only.' }
+        : { ok: true, message: 'Gemini API key removed from this device.' },
+    );
+  };
+
+  const handleTestGeminiKey = async () => {
+    const keyToTest = geminiKeyInput.trim() || geminiApiKey;
+    if (!keyToTest) {
+      setKeyTestStatus({ ok: false, message: 'Enter a Gemini API key first.' });
+      return;
+    }
+    setTestingKey(true);
+    setKeyTestStatus(null);
+    try {
+      const { testGeminiApiKey } = await import('../utils/geminiVision');
+      const res = await testGeminiApiKey(keyToTest);
+      if (res.ok && geminiKeyInput.trim() !== geminiApiKey) {
+        await updateGeminiApiKey(geminiKeyInput.trim());
+      }
+      setKeyTestStatus(res);
+    } finally {
+      setTestingKey(false);
+    }
   };
 
   const handleImportJson = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -452,15 +516,15 @@ export const SettingsView: React.FC = () => {
             )}
           </div>
 
-          {/* Current Weight + Use Latest Weigh-In */}
+          {/* Current Trend Weight */}
           <div>
             <div className="flex items-center justify-between mb-1 gap-1">
               <label htmlFor="profile-current-weight" className="block text-xs font-medium">
-                Current Weight (kg)
+                {weightLogs.length > 0 ? 'Trend Weight (EMA, kg)' : 'Current Weight (kg)'}
               </label>
-              {latestWeightEntry && (
-                <span className="text-[11px] font-mono text-[#6B7280] dark:text-[#9CA3AF]">
-                  Latest: {latestWeightEntry.weightKg} kg
+              {weightLogs.length > 0 && (
+                <span className="text-[11px] font-mono text-[#2E6F5E] dark:text-[#4BA38B]">
+                  {trendWeightInfo.trendWeightKg} kg
                 </span>
               )}
             </div>
@@ -597,12 +661,14 @@ export const SettingsView: React.FC = () => {
               onChange={(e) => {
                 const nextGoal = e.target.value as FitnessGoal;
                 setGoalInput(nextGoal);
-                if (nextGoal === 'maintenance' || nextGoal === 'body_recomposition') {
-                  setRateInput('0');
-                } else if (nextGoal === 'fat_loss' && (Number(rateInput) === 0 || !Number.isFinite(Number(rateInput)))) {
-                  setRateInput('0.5');
-                } else if (nextGoal === 'muscle_gain' && (Number(rateInput) === 0 || Number(rateInput) > 0.6)) {
-                  setRateInput('0.25');
+                if (nextGoal === 'maintenance') {
+                  setRatePctInput('0');
+                } else if (nextGoal === 'body_recomposition') {
+                  setRatePctInput('0.35');
+                } else if (nextGoal === 'fat_loss' && (Number(ratePctInput) === 0 || !Number.isFinite(Number(ratePctInput)))) {
+                  setRatePctInput('0.7');
+                } else if (nextGoal === 'muscle_gain' && (Number(ratePctInput) === 0 || Number(ratePctInput) > 0.8)) {
+                  setRatePctInput('0.35');
                 }
               }}
               className="w-full rounded-xl border border-[#E6E3DD] dark:border-[#262A34] bg-[#FAF9F7] dark:bg-[#0F1115] px-3 py-2 text-sm min-h-[42px]"
@@ -620,36 +686,118 @@ export const SettingsView: React.FC = () => {
             )}
           </div>
 
-          {/* Preferred Rate of Weight Change */}
-          <div className="sm:col-span-2">
-            <label htmlFor="profile-rate" className="block text-xs font-medium mb-1">
-              Preferred Rate of Weight Change (kg / week)
+          {/* Target Rate as % of Body Weight / Week */}
+          <div>
+            <label htmlFor="profile-rate-pct" className="block text-xs font-medium mb-1">
+              Target Rate (% Body Weight / week)
             </label>
             <input
-              id="profile-rate"
+              id="profile-rate-pct"
               type="number"
               step="0.05"
               min="0"
-              max={goalInput === 'muscle_gain' ? '0.6' : '1.0'}
+              max={goalInput === 'muscle_gain' ? '0.8' : '1.5'}
               disabled={goalInput === 'maintenance' || goalInput === 'body_recomposition'}
-              value={rateInput}
-              onChange={(e) => setRateInput(e.target.value)}
+              value={ratePctInput}
+              onChange={(e) => setRatePctInput(e.target.value)}
               className="w-full rounded-xl border border-[#E6E3DD] dark:border-[#262A34] bg-[#FAF9F7] dark:bg-[#0F1115] px-3 py-2 text-sm font-mono tabular-nums min-h-[42px] disabled:opacity-60"
             />
             <span className="block text-[11px] text-[#6B7280] dark:text-[#9CA3AF] mt-1">
               {goalInput === 'maintenance'
-                ? 'Maintenance holds calories near TDEE (0 kg/week target change).'
-                : goalInput === 'body_recomposition'
-                ? 'Body recomposition uses an automatic ~10% mild deficit.'
-                : goalInput === 'muscle_gain'
-                ? 'Evidence-based lean gain range: 0.1–0.5 kg/week.'
-                : 'Evidence-based adult loss range: 0.25–0.75 kg/week (max 1.0 kg/week).'}
+                ? 'Maintenance holds near TDEE.'
+                : `Default 0.7%/wk (safe 0.5–1.0%/wk) ≈ ${plan.targetLossRateKgPerWeek} kg/wk at ${plan.effectiveWeightKg} kg trend weight.`}
             </span>
-            {plan.validation.errors.weightChangeRateKgPerWeek && (
+            {plan.validation.errors.targetLossRatePctPerWeek && (
               <p role="alert" className="text-[11px] text-red-600 dark:text-red-400 mt-1">
-                {plan.validation.errors.weightChangeRateKgPerWeek}
+                {plan.validation.errors.targetLossRatePctPerWeek}
               </p>
             )}
+          </div>
+
+          {/* Protein Target g/kg of Goal Weight */}
+          <div>
+            <label htmlFor="profile-protein-mult" className="block text-xs font-medium mb-1">
+              Protein Target (g/kg goal weight)
+            </label>
+            <input
+              id="profile-protein-mult"
+              type="number"
+              step="0.1"
+              min="1.8"
+              max="2.2"
+              value={proteinGoalInput}
+              onChange={(e) => setProteinGoalInput(e.target.value)}
+              className="w-full rounded-xl border border-[#E6E3DD] dark:border-[#262A34] bg-[#FAF9F7] dark:bg-[#0F1115] px-3 py-2 text-sm font-mono tabular-nums min-h-[42px]"
+            />
+            <span className="block text-[11px] text-[#6B7280] dark:text-[#9CA3AF] mt-1">
+              1.8–2.2 g/kg goal weight (default 2.0), floored at ≥ 1.6 g/kg trend weight.
+            </span>
+            {plan.validation.errors.proteinPerKgGoal && (
+              <p role="alert" className="text-[11px] text-red-600 dark:text-red-400 mt-1">
+                {plan.validation.errors.proteinPerKgGoal}
+              </p>
+            )}
+          </div>
+        </div>
+
+        {/* Adaptive Check-In & Planned Maintenance Controls */}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-1">
+          <div className="rounded-2xl border border-[#E6E3DD] dark:border-[#262A34] bg-[#FAF9F7] dark:bg-[#0F1115] p-3.5 space-y-1.5">
+            <label htmlFor="weekly-checkin-mode" className="block text-xs font-semibold">
+              Weekly Check-In Adjustments
+            </label>
+            <select
+              id="weekly-checkin-mode"
+              value={profile.weeklyCheckInMode}
+              onChange={(e) =>
+                updateProfile({ weeklyCheckInMode: e.target.value as 'ask' | 'auto' })
+              }
+              className="w-full rounded-xl border border-[#E6E3DD] dark:border-[#262A34] bg-white dark:bg-[#171A21] px-2.5 py-2 text-xs min-h-[38px]"
+            >
+              <option value="ask">Ask me first (Recommended)</option>
+              <option value="auto">Apply automatically</option>
+            </select>
+          </div>
+
+          <div className="rounded-2xl border border-[#E6E3DD] dark:border-[#262A34] bg-[#FAF9F7] dark:bg-[#0F1115] p-3.5 space-y-2">
+            <label className="flex items-center justify-between gap-2 text-xs font-semibold cursor-pointer">
+              <span>Planned maintenance weeks (every 10 wks)</span>
+              <input
+                type="checkbox"
+                checked={profile.plannedMaintenanceWeeksEnabled}
+                onChange={(e) =>
+                  updateProfile({ plannedMaintenanceWeeksEnabled: e.target.checked })
+                }
+                className="h-4 w-4 rounded accent-[#2E6F5E]"
+              />
+            </label>
+            {profile.plannedMaintenanceWeeksEnabled && (
+              <button
+                type="button"
+                onClick={() =>
+                  weeklyCheckIn.isMaintenanceWeekActive
+                    ? endMaintenanceWeek()
+                    : activateMaintenanceWeek()
+                }
+                className="w-full rounded-xl border border-[#2E6F5E]/40 bg-white dark:bg-[#171A21] px-2.5 py-1.5 text-[11px] font-semibold text-[#2E6F5E] dark:text-[#4BA38B]"
+              >
+                {weeklyCheckIn.isMaintenanceWeekActive
+                  ? 'End Maintenance Week Early'
+                  : 'Start Maintenance Week Now'}
+              </button>
+            )}
+          </div>
+
+          <div className="rounded-2xl border border-[#E6E3DD] dark:border-[#262A34] bg-[#FAF9F7] dark:bg-[#0F1115] p-3.5 flex items-center">
+            <label className="flex items-center justify-between gap-2 w-full text-xs font-semibold cursor-pointer">
+              <span>Note cycle / water-retention days on weigh-ins</span>
+              <input
+                type="checkbox"
+                checked={Boolean(profile.cycleTrackingEnabled)}
+                onChange={(e) => updateProfile({ cycleTrackingEnabled: e.target.checked })}
+                className="h-4 w-4 rounded accent-[#2E6F5E]"
+              />
+            </label>
           </div>
         </div>
 
@@ -676,23 +824,82 @@ export const SettingsView: React.FC = () => {
         <div className="flex flex-wrap items-center gap-3 pt-1">
           <button
             type="submit"
-            className="rounded-xl bg-[#2E6F5E] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#24594B] min-h-[44px]"
+            disabled={!plan.validation.valid}
+            className="rounded-xl bg-[#2E6F5E] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#24594B] min-h-[44px] disabled:opacity-50"
           >
             Save Personal Profile
           </button>
 
-          {latestWeightEntry && (
+          {weightLogs.length > 0 && (
             <button
               type="button"
-              onClick={handleUseLatestLoggedWeight}
+              onClick={handleUseTrendWeight}
               className="inline-flex items-center gap-1.5 rounded-xl border border-[#E6E3DD] dark:border-[#262A34] px-4 py-2.5 text-xs font-semibold hover:bg-[#F5F3EF] dark:hover:bg-[#1F242E] min-h-[44px]"
             >
               <RefreshCw className="w-3.5 h-3.5 text-[#2E6F5E] dark:text-[#4BA38B]" />
-              Recalculate Using Latest Logged Weight ({latestWeightEntry.weightKg} kg)
+              Sync EMA Trend Weight ({trendWeightInfo.trendWeightKg} kg)
             </button>
           )}
         </div>
       </form>
+
+      {/* SECTION 1B: TRANSPARENCY CARD — HOW YOUR TARGETS ARE CALCULATED */}
+      <section
+        aria-label="How your targets are calculated"
+        className="rounded-3xl border border-[#E6E3DD] dark:border-[#262A34] bg-white dark:bg-[#171A21] shadow-[0_2px_12px_-4px_rgba(24,25,27,0.04)] p-5 sm:p-6 space-y-4"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-base font-semibold">How your targets are calculated</h2>
+            <p className="text-xs text-[#6B7280] dark:text-[#9CA3AF]">
+              Plain-English breakdown of your trend weight, formula vs observed TDEE, and safety floors. Exercise &amp; step calories are already in TDEE (never added back).
+            </p>
+          </div>
+          <span className="text-xs font-mono text-[#2E6F5E] dark:text-[#4BA38B] font-semibold">
+            Next check-in: {weeklyCheckIn.nextCheckInDateIso}
+          </span>
+        </div>
+
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+          <div className="rounded-xl bg-[#FAF9F7] dark:bg-[#0F1115] border border-[#E6E3DD] dark:border-[#262A34] p-3.5">
+            <div className="text-[#6B7280] dark:text-[#9CA3AF]">Current Trend Weight</div>
+            <div className="font-mono font-bold text-base mt-0.5">{plan.effectiveWeightKg} kg</div>
+            <div className="text-[11px] text-[#6B7280] dark:text-[#9CA3AF] mt-0.5">
+              {trendWeightInfo.method === 'ema' ? 'EMA (α = 0.1)' : '7-day rolling fallback'}
+            </div>
+          </div>
+
+          <div className="rounded-xl bg-[#FAF9F7] dark:bg-[#0F1115] border border-[#E6E3DD] dark:border-[#262A34] p-3.5">
+            <div className="text-[#6B7280] dark:text-[#9CA3AF]">Formula TDEE</div>
+            <div className="font-mono font-bold text-base mt-0.5">{plan.formulaTdee} kcal</div>
+            <div className="text-[11px] text-[#6B7280] dark:text-[#9CA3AF] mt-0.5">
+              {plan.activeBmrFormula} ({plan.activeBmr}) × {plan.activityMultiplier}
+            </div>
+          </div>
+
+          <div className="rounded-xl bg-[#FAF9F7] dark:bg-[#0F1115] border border-[#E6E3DD] dark:border-[#262A34] p-3.5">
+            <div className="text-[#6B7280] dark:text-[#9CA3AF]">Observed TDEE</div>
+            <div className="font-mono font-bold text-base mt-0.5">
+              {plan.adaptiveTdee.isUnlocked && plan.adaptiveTdee.observedTdee !== null
+                ? `${plan.adaptiveTdee.observedTdee} kcal`
+                : 'Learning…'}
+            </div>
+            <div className="text-[11px] text-[#6B7280] dark:text-[#9CA3AF] mt-0.5">
+              {plan.adaptiveTdee.isUnlocked
+                ? `${Math.round(plan.adaptiveTdee.observedBlendRatio * 100)}% weight (max ±100 kcal/wk)`
+                : `${plan.adaptiveTdee.validFoodDays}/10 food days · ${plan.adaptiveTdee.weighInsCount}/6 weigh-ins`}
+            </div>
+          </div>
+
+          <div className="rounded-xl bg-[#2E6F5E]/8 dark:bg-[#4BA38B]/15 border border-[#2E6F5E]/30 p-3.5">
+            <div className="text-[#2E6F5E] dark:text-[#4BA38B] font-medium">Blended TDEE Used</div>
+            <div className="font-mono font-bold text-base mt-0.5">{plan.tdee} kcal</div>
+            <div className="text-[11px] text-[#525866] dark:text-[#A1A7B3] mt-0.5">
+              Target {plan.recommendedCalories} kcal · Floor {plan.minSafeCalories} kcal
+            </div>
+          </div>
+        </div>
+      </section>
 
       {/* SECTION 2: SCIENTIFIC CALCULATOR RESULTS (BMI, BMR, TDEE, TIMEFRAME) */}
       <section className="rounded-3xl border border-[#E6E3DD] dark:border-[#262A34] bg-white dark:bg-[#171A21] shadow-[0_2px_12px_-4px_rgba(24,25,27,0.04)] p-5 sm:p-6 space-y-5">
@@ -852,15 +1059,18 @@ export const SettingsView: React.FC = () => {
             <div className="sm:col-span-2 rounded-xl border border-[#E6E3DD] dark:border-[#262A34] bg-[#FAF9F7] dark:bg-[#0F1115] p-4 space-y-1.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-xs font-semibold">
-                  Estimated Timeframe to Target Weight (Approximation)
+                  Realistic Projection to Target Weight &amp; 6-Month Outlook
                 </span>
-                {plan.timeframe.projectedDateIso && (
+                {plan.timeframe.optimisticDateIso && plan.timeframe.conservativeDateIso && (
                   <span className="text-xs font-mono font-semibold text-[#2E6F5E] dark:text-[#4BA38B]">
-                    Est. {plan.timeframe.projectedDateIso}
+                    Est. {plan.timeframe.optimisticDateIso} – {plan.timeframe.conservativeDateIso}
                   </span>
                 )}
               </div>
               <div className="text-sm font-medium">{plan.timeframe.summaryText}</div>
+              <div className="text-xs font-mono text-[#525866] dark:text-[#A1A7B3]">
+                6-Month Status: {plan.timeframe.sixMonthStatusLabel} · Projected 6-mo weight: {plan.timeframe.projectedWeightAt6MonthsKg} kg
+              </div>
               <p className="text-[11px] text-[#6B7280] dark:text-[#9CA3AF] leading-relaxed">
                 {plan.timeframe.approximationNote}
               </p>
@@ -1266,6 +1476,121 @@ export const SettingsView: React.FC = () => {
               <span className="text-xs text-[#6B7280] dark:text-[#9CA3AF]">iPhone Home Screen</span>
               <PWAInstallButton variant="full" />
             </div>
+          </section>
+
+          {/* AI Photo Meal Scan & On-Device Gemini API Key */}
+          <section className="rounded-3xl border border-[#E6E3DD] dark:border-[#262A34] bg-white dark:bg-[#171A21] p-5 space-y-4">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <KeyRound className="w-4 h-4 text-[#2E6F5E] dark:text-[#4BA38B]" />
+                <h3 className="text-base font-semibold">AI Photo Meal Scan</h3>
+              </div>
+              <span className="text-[11px] font-medium text-[#6B7280] dark:text-[#9CA3AF]">
+                {geminiApiKey ? 'Key saved on device' : 'Not configured'}
+              </span>
+            </div>
+
+            <p className="text-xs text-[#6B7280] dark:text-[#9CA3AF] leading-relaxed">
+              Forma runs privately on static hosting, so meal photo recognition uses your own free Gemini API key directly from this browser. Your key is stored only in this device&apos;s IndexedDB and is never included in JSON backups.{' '}
+              <a
+                href="https://aistudio.google.com/apikey"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 font-semibold text-[#2E6F5E] dark:text-[#4BA38B] hover:underline"
+              >
+                Get a key at Google AI Studio
+                <ExternalLink className="w-3 h-3" />
+              </a>
+            </p>
+
+            <form onSubmit={handleSaveGeminiKey} className="space-y-2.5">
+              <label htmlFor="gemini-api-key-input" className="block text-xs font-medium">
+                Gemini API key
+              </label>
+              <div className="flex flex-col gap-2.5">
+                <div className="relative w-full">
+                  <input
+                    id="gemini-api-key-input"
+                    type={showGeminiKey ? 'text' : 'password'}
+                    autoComplete="off"
+                    spellCheck={false}
+                    value={geminiKeyInput}
+                    onChange={(e) => {
+                      setGeminiKeyInput(e.target.value);
+                      setKeyTestStatus(null);
+                    }}
+                    placeholder="AIza..."
+                    className="w-full rounded-xl border border-[#E6E3DD] dark:border-[#262A34] bg-[#FAF9F7] dark:bg-[#0F1115] pl-3 pr-11 py-2.5 text-sm font-mono min-h-[44px]"
+                  />
+                  <button
+                    type="button"
+                    aria-label={showGeminiKey ? 'Hide Gemini API key' : 'Show Gemini API key'}
+                    onClick={() => setShowGeminiKey((prev) => !prev)}
+                    className="absolute right-1.5 top-1/2 -translate-y-1/2 p-2 rounded-lg text-[#6B7280] hover:text-[#18191B] dark:hover:text-white min-h-[36px] min-w-[36px] flex items-center justify-center"
+                  >
+                    {showGeminiKey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="submit"
+                    className="rounded-xl bg-[#2E6F5E] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#24594B] min-h-[44px]"
+                  >
+                    Save Key
+                  </button>
+                  <button
+                    type="button"
+                    disabled={testingKey}
+                    onClick={handleTestGeminiKey}
+                    className="rounded-xl border border-[#E6E3DD] dark:border-[#262A34] px-4 py-2.5 text-xs font-semibold hover:bg-[#F5F3EF] dark:hover:bg-[#1F242E] disabled:opacity-50 min-h-[44px]"
+                  >
+                    {testingKey ? 'Testing…' : 'Test key'}
+                  </button>
+                  {geminiApiKey && (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        setGeminiKeyInput('');
+                        await updateGeminiApiKey('');
+                        setKeyTestStatus({ ok: true, message: 'Gemini API key cleared from this device.' });
+                      }}
+                      className="rounded-xl border border-[#E6E3DD] dark:border-[#262A34] px-3 py-2.5 text-xs font-medium text-[#6B7280] hover:text-red-600 min-h-[44px]"
+                    >
+                      Clear
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {keyTestStatus && (
+                <p
+                  role="status"
+                  className={`text-xs font-medium ${
+                    keyTestStatus.ok
+                      ? 'text-[#2E6F5E] dark:text-[#4BA38B]'
+                      : 'text-red-600 dark:text-red-400'
+                  }`}
+                >
+                  {keyTestStatus.message}
+                </p>
+              )}
+            </form>
+
+            <label className="flex items-start justify-between gap-3 pt-2 border-t border-[#E6E3DD] dark:border-[#262A34] text-sm cursor-pointer">
+              <div>
+                <div className="font-medium text-sm">Keep small thumbnail with scanned meal entries</div>
+                <p className="text-xs text-[#6B7280] dark:text-[#9CA3AF] mt-0.5">
+                  Off by default. Thumbnails stay on this device only and are excluded from JSON backups.
+                </p>
+              </div>
+              <input
+                type="checkbox"
+                checked={Boolean(profile.saveScanThumbnailWithEntry)}
+                onChange={(e) => updateProfile({ saveScanThumbnailWithEntry: e.target.checked })}
+                className="h-4 w-4 mt-1 rounded accent-[#2E6F5E] shrink-0"
+              />
+            </label>
           </section>
 
           <section className="rounded-3xl border border-[#E6E3DD] dark:border-[#262A34] bg-white dark:bg-[#171A21] p-5 space-y-3">

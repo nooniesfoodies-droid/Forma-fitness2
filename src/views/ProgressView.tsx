@@ -7,6 +7,7 @@ import { WEEKLY_WORKOUT_SPLIT } from '../data/workoutProgram';
 import { findCatalogExerciseById } from '../utils/exerciseLibrary';
 import {
   addDaysISO,
+  buildWeightTrendSeries,
   calculateRollingWeightAverage,
   calculateTransformationStats,
   daysBetweenISO,
@@ -25,7 +26,16 @@ const SIX_MONTH_MILESTONES = [
 ];
 
 export const ProgressView: React.FC = () => {
-  const { data, todayIso, selectedDate, upsertWeightLog, deleteWeightLog, openExerciseDetail } = useApp();
+  const {
+    data,
+    todayIso,
+    selectedDate,
+    upsertWeightLog,
+    deleteWeightLog,
+    openExerciseDetail,
+    comprehensivePlan,
+    trendWeightInfo,
+  } = useApp();
   const { profile, foodLogs, waterLogs, workoutSessions, activityLogs, weightLogs } = data;
 
   const [weighDate, setWeighDate] = useState(selectedDate);
@@ -76,14 +86,22 @@ export const ProgressView: React.FC = () => {
     [profile, todayIso, foodLogs, waterLogs, workoutSessions, activityLogs, weightLogs],
   );
 
-  // All resistance exercises for strength progression selector
+  // All strength exercises (compound & isolation) for progression selector
   const resistanceExercises = useMemo(() => {
-    return WEEKLY_WORKOUT_SPLIT.flatMap((d) => d.exercises).filter(
-      (ex) => ex.recommendedWeightKg > 0,
-    );
+    const seen = new Set<string>();
+    const list = [];
+    for (const dayPlan of WEEKLY_WORKOUT_SPLIT) {
+      for (const ex of dayPlan.exercises) {
+        if ((ex.category === 'compound' || ex.category === 'isolation') && !seen.has(ex.id)) {
+          seen.add(ex.id);
+          list.push(ex);
+        }
+      }
+    }
+    return list;
   }, []);
   const [selectedExId, setSelectedExId] = useState(
-    resistanceExercises[0]?.id ?? 'seated-db-shoulder-press',
+    resistanceExercises[0]?.id ?? 'barbell-bent-over-row',
   );
 
   const sortedWeights = useMemo(
@@ -91,13 +109,8 @@ export const ProgressView: React.FC = () => {
     [weightLogs],
   );
   const weightPoints = useMemo(
-    () =>
-      sortedWeights.map((w) => ({
-        date: w.date,
-        weightKg: w.weightKg,
-        rollingAvgKg: calculateRollingWeightAverage(sortedWeights, w.date, 7) ?? w.weightKg,
-      })),
-    [sortedWeights],
+    () => buildWeightTrendSeries(sortedWeights, profile.startWeightKg),
+    [sortedWeights, profile.startWeightKg],
   );
 
   const weeklyCaloriesData = useMemo(() => {
@@ -205,13 +218,13 @@ export const ProgressView: React.FC = () => {
 
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 pt-1">
           <div>
-            <div className="text-xs text-[#6B7280] dark:text-[#9CA3AF]">Starting → Current Avg</div>
+            <div className="text-xs text-[#6B7280] dark:text-[#9CA3AF]">Starting → Trend Weight</div>
             <div className="text-lg font-bold font-mono tabular-nums mt-0.5">
-              {profile.startWeightKg} → {stats.weeklyAvgWeight} kg
+              {profile.startWeightKg} → {stats.trendWeightKg} kg
             </div>
           </div>
           <div>
-            <div className="text-xs text-[#6B7280] dark:text-[#9CA3AF]">Total Lost (7d Avg)</div>
+            <div className="text-xs text-[#6B7280] dark:text-[#9CA3AF]">Total Lost (Trend)</div>
             <div className="text-lg font-bold font-mono tabular-nums text-[#2E6F5E] dark:text-[#4BA38B] mt-0.5">
               {stats.totalWeightLost >= 0 ? `-${stats.totalWeightLost}` : `+${Math.abs(stats.totalWeightLost)}`} kg
             </div>
@@ -228,6 +241,43 @@ export const ProgressView: React.FC = () => {
               {stats.workoutsCompletedCount} sessions · {stats.avgDailyWaterMl} ml
             </div>
           </div>
+        </div>
+
+        {/* Realistic Simulation Projection Summary */}
+        <div className="rounded-2xl bg-[#FAF9F7] dark:bg-[#0F1115] border border-[#E6E3DD] dark:border-[#262A34] p-4 space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-xs font-semibold">
+              Realistic 6-Month Projection (Adapting BMR/TDEE)
+            </span>
+            <span className="text-xs font-mono font-semibold text-[#2E6F5E] dark:text-[#4BA38B]">
+              {comprehensivePlan.timeframe.sixMonthStatusLabel}
+            </span>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+            <div>
+              <div className="text-[#6B7280] dark:text-[#9CA3AF]">Projected at 6 Months</div>
+              <div className="font-mono font-bold text-sm mt-0.5">
+                {comprehensivePlan.timeframe.projectedWeightAt6MonthsKg} kg
+              </div>
+            </div>
+            <div>
+              <div className="text-[#6B7280] dark:text-[#9CA3AF]">Target Date Range</div>
+              <div className="font-mono font-bold text-sm mt-0.5">
+                {comprehensivePlan.timeframe.optimisticDateIso && comprehensivePlan.timeframe.conservativeDateIso
+                  ? `${comprehensivePlan.timeframe.optimisticDateIso} – ${comprehensivePlan.timeframe.conservativeDateIso}`
+                  : 'Target / Ongoing'}
+              </div>
+            </div>
+            <div>
+              <div className="text-[#6B7280] dark:text-[#9CA3AF]">Simulated Rate</div>
+              <div className="font-mono font-bold text-sm mt-0.5">
+                {comprehensivePlan.timeframe.weeklyRatePct}%/wk (~{comprehensivePlan.timeframe.weeklyRateKg} kg/wk)
+              </div>
+            </div>
+          </div>
+          <p className="text-[11px] text-[#6B7280] dark:text-[#9CA3AF]">
+            {comprehensivePlan.timeframe.approximationNote}
+          </p>
         </div>
       </section>
 
@@ -290,7 +340,7 @@ export const ProgressView: React.FC = () => {
               Daily Weigh-In &amp; Weight Trend
             </h3>
             <p className="text-xs text-[#6B7280] dark:text-[#9CA3AF]">
-              Log your morning weight directly here to update your trend graph and 7-day rolling average.
+              Log your morning weight to update your smoothed EMA trend line. Daily swings of 1–2 kg from water, salt, and the menstrual cycle are normal.
             </p>
           </div>
           {weighSavedMsg && (
@@ -358,7 +408,11 @@ export const ProgressView: React.FC = () => {
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
           <div className="lg:col-span-7">
-            <WeightTrendChart points={weightPoints} goalMidKg={stats.goalMidpoint} />
+            <WeightTrendChart
+              points={weightPoints}
+              goalMidKg={stats.goalMidpoint}
+              trendMethod={trendWeightInfo.method}
+            />
           </div>
 
           <div className="lg:col-span-5 rounded-xl border border-[#E6E3DD] dark:border-[#262A34] p-3.5 space-y-2">

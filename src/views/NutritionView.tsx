@@ -1,22 +1,33 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Barcode,
   Bookmark,
   Camera,
   Copy,
   Edit3,
+  ExternalLink,
   Heart,
   History,
+  Loader2,
   Plus,
   Search,
+  Sparkles,
   Trash2,
+  WifiOff,
   X,
 } from 'lucide-react';
+import { MealScanModal } from '../components/MealScanModal';
 import { useApp } from '../context/AppContext';
 import { WHOLE_FOOD_LIBRARY } from '../data/wholeFoods';
-import type { FoodLogEntry, MealType } from '../types/fitness';
+import type { FoodLogEntry, MealBreakdown, MealType } from '../types/fitness';
 import { round1, summarizeDailyNutrition } from '../utils/calculations';
 import { compressImageFile } from '../utils/imageCompression';
+import {
+  buildEmptyManualMealBreakdown,
+  getDefaultMealTypeForHour,
+  type MealTotals,
+} from '../utils/mealScan';
 import {
   lookupOpenFoodFactsBarcode,
   searchOpenFoodFacts,
@@ -40,6 +51,8 @@ export const NutritionView: React.FC = () => {
     toggleFavouriteMeal,
     deleteSavedMeal,
     setActiveSection,
+    updateProfile,
+    geminiApiKey,
   } = useApp();
 
   const { profile, foodLogs, savedMeals } = data;
@@ -79,6 +92,35 @@ export const NutritionView: React.FC = () => {
   // Editing existing entry
   const [editingEntry, setEditingEntry] = useState<FoodLogEntry | null>(null);
   const [editError, setEditError] = useState<string | null>(null);
+
+  // AI Photo Meal Scan state
+  const scanFileInputRef = useRef<HTMLInputElement | null>(null);
+  const [isOnline, setIsOnline] = useState<boolean>(() =>
+    typeof navigator === 'undefined' ? true : navigator.onLine,
+  );
+  const [showMissingKeyModal, setShowMissingKeyModal] = useState(false);
+  const [showPrivacyNoticeModal, setShowPrivacyNoticeModal] = useState(false);
+  const [scanPhase, setScanPhase] = useState<'idle' | 'analysing' | 'error'>('idle');
+  const [scanPreviewUrl, setScanPreviewUrl] = useState<string | undefined>(undefined);
+  const [scanThumbnailUrl, setScanThumbnailUrl] = useState<string | undefined>(undefined);
+  const [scanErrorDetail, setScanErrorDetail] = useState<string | null>(null);
+  const [scanModalState, setScanModalState] = useState<{
+    breakdown: MealBreakdown;
+    mealType: MealType;
+    previewPhotoUrl?: string;
+    editingEntryId?: string;
+  } | null>(null);
+
+  useEffect(() => {
+    const onOnline = () => setIsOnline(true);
+    const onOffline = () => setIsOnline(false);
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+    return () => {
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+    };
+  }, []);
 
   const dayFoods = useMemo(
     () => foodLogs.filter((f) => f.date === selectedDate),
@@ -212,6 +254,126 @@ export const NutritionView: React.FC = () => {
     }
   };
 
+  const triggerMealScanPicker = () => {
+    if (!isOnline) return;
+    if (!geminiApiKey.trim()) {
+      setShowMissingKeyModal(true);
+      return;
+    }
+    if (!profile.aiScanNoticeAccepted) {
+      setShowPrivacyNoticeModal(true);
+      return;
+    }
+    scanFileInputRef.current?.click();
+  };
+
+  const handleMealScanFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const inputEl = e.currentTarget;
+    const file = inputEl.files?.[0];
+    if (!file) return;
+
+    try {
+      const compressed = await compressImageFile(file, 1024, 0.8);
+      setScanPreviewUrl(compressed.dataUrl);
+      setScanErrorDetail(null);
+      setScanPhase('analysing');
+
+      let smallThumb: string | undefined;
+      if (profile.saveScanThumbnailWithEntry) {
+        try {
+          const thumbRes = await compressImageFile(file, 320, 0.55);
+          smallThumb = thumbRes.dataUrl;
+        } catch {
+          smallThumb = undefined;
+        }
+      }
+      setScanThumbnailUrl(smallThumb);
+
+      const { analyzeMealPhotoWithGemini } = await import('../utils/geminiVision');
+      const outcome = await analyzeMealPhotoWithGemini(geminiApiKey, compressed.dataUrl);
+      if (!outcome.ok) {
+        setScanErrorDetail(outcome.error);
+        setScanPhase('error');
+        return;
+      }
+
+      setScanPhase('idle');
+      setScanModalState({
+        breakdown: outcome.breakdown,
+        mealType: getDefaultMealTypeForHour(),
+        previewPhotoUrl: compressed.dataUrl,
+      });
+    } catch {
+      setScanErrorDetail('Could not read or compress that image.');
+      setScanPhase('error');
+    } finally {
+      inputEl.value = '';
+    }
+  };
+
+  const handleConfirmMealScanLog = (payload: {
+    mealType: MealType;
+    dishName: string;
+    breakdown: MealBreakdown;
+    totals: MealTotals;
+    editingEntryId?: string;
+  }) => {
+    if (payload.editingEntryId) {
+      updateFoodEntry(payload.editingEntryId, {
+        mealType: payload.mealType,
+        name: payload.dishName,
+        grams: payload.totals.grams,
+        calories: payload.totals.calories,
+        proteinG: payload.totals.proteinG,
+        carbsG: payload.totals.carbsG,
+        fatG: payload.totals.fatG,
+        isEstimated: true,
+        mealBreakdown: payload.breakdown,
+      });
+    } else {
+      const keepThumb = Boolean(profile.saveScanThumbnailWithEntry && scanThumbnailUrl);
+      addFoodEntry({
+        date: selectedDate,
+        mealType: payload.mealType,
+        name: payload.dishName,
+        grams: payload.totals.grams,
+        calories: payload.totals.calories,
+        proteinG: payload.totals.proteinG,
+        carbsG: payload.totals.carbsG,
+        fatG: payload.totals.fatG,
+        source: 'whole_food_db',
+        isEstimated: true,
+        photoDataUrl: keepThumb ? scanThumbnailUrl : undefined,
+        isScanThumbnail: keepThumb,
+        mealBreakdown: payload.breakdown,
+      });
+    }
+    setScanModalState(null);
+    setScanPreviewUrl(undefined);
+    setScanThumbnailUrl(undefined);
+    setTab('log');
+  };
+
+  const handleSaveScanAsTemplate = (payload: {
+    mealType: MealType;
+    dishName: string;
+    breakdown: MealBreakdown;
+    totals: MealTotals;
+  }) => {
+    saveMealTemplate({
+      name: payload.dishName,
+      defaultMealType: payload.mealType,
+      grams: payload.totals.grams,
+      calories: payload.totals.calories,
+      proteinG: payload.totals.proteinG,
+      carbsG: payload.totals.carbsG,
+      fatG: payload.totals.fatG,
+      isFavourite: true,
+      notes: `${payload.breakdown.components.length} ingredients`,
+      mealBreakdown: payload.breakdown,
+    });
+  };
+
   const handleSaveFoodDraft = (e: React.FormEvent, alsoSaveTemplate = false) => {
     e.preventDefault();
     const cleanName = draftName.trim();
@@ -300,7 +462,7 @@ export const NutritionView: React.FC = () => {
     <div className="space-y-6">
       {/* Sub-navigation Tabs */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="inline-flex rounded-xl bg-[#EFECE6] dark:bg-[#171A21] p-1 border border-[#E6E3DD] dark:border-[#262A34]">
+        <div className="inline-flex max-w-full overflow-x-auto rounded-xl bg-[#EFECE6] dark:bg-[#171A21] p-1 border border-[#E6E3DD] dark:border-[#262A34]">
           {(
             [
               ['log', 'Daily Log'],
@@ -324,21 +486,42 @@ export const NutritionView: React.FC = () => {
           ))}
         </div>
 
-        <button
-          type="button"
-          onClick={() => setTab('add')}
-          className="inline-flex items-center gap-1.5 rounded-xl bg-[#2E6F5E] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#24594B] transition-colors min-h-[42px]"
-        >
-          <Plus className="w-4 h-4" />
-          Log Food
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <input
+            ref={scanFileInputRef}
+            type="file"
+            accept="image/*"
+            capture="environment"
+            onChange={handleMealScanFileChange}
+            aria-label="Scan meal photo input"
+            className="sr-only"
+          />
+          <button
+            type="button"
+            disabled={!isOnline}
+            onClick={triggerMealScanPicker}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[#2E6F5E]/40 dark:border-[#4BA38B]/40 bg-white dark:bg-[#171A21] px-3.5 py-2.5 text-xs font-semibold text-[#2E6F5E] dark:text-[#4BA38B] hover:bg-[#2E6F5E]/5 disabled:opacity-55 disabled:cursor-not-allowed transition-colors min-h-[42px]"
+          >
+            {isOnline ? <Camera className="w-4 h-4" /> : <WifiOff className="w-4 h-4" />}
+            {isOnline ? 'Scan meal with camera' : 'Scan meal · Needs internet'}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setTab('add')}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-[#2E6F5E] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#24594B] transition-colors min-h-[42px]"
+          >
+            <Plus className="w-4 h-4" />
+            Log Food
+          </button>
+        </div>
       </div>
 
       {/* Daily Summary Strip (Always visible) */}
       <section className="rounded-3xl border border-[#E6E3DD] dark:border-[#262A34] bg-white dark:bg-[#171A21] shadow-[0_2px_12px_-4px_rgba(24,25,27,0.04)] p-5 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#6B7280] dark:text-[#9CA3AF]">
           <span>
-            Daily target ({profile.calorieTarget} kcal · Fibre guidance {profile.fibreTargetG} g) is an editable estimate, not a medically verified requirement.
+            Target ({profile.calorieTarget} kcal · Fibre {profile.fibreTargetG} g) is an evidence-based estimate. Activity &amp; step calories are already included in your TDEE and are not added back onto food targets.
           </span>
           <button
             type="button"
@@ -497,8 +680,17 @@ export const NutritionView: React.FC = () => {
                             type="button"
                             aria-label={`Edit ${item.name}`}
                             onClick={() => {
-                              setEditError(null);
-                              setEditingEntry(item);
+                              if (item.mealBreakdown) {
+                                setScanModalState({
+                                  breakdown: item.mealBreakdown,
+                                  mealType: item.mealType,
+                                  previewPhotoUrl: item.photoDataUrl,
+                                  editingEntryId: item.id,
+                                });
+                              } else {
+                                setEditError(null);
+                                setEditingEntry(item);
+                              }
                             }}
                             className="p-2 rounded-lg text-[#6B7280] hover:text-[#18191B] dark:hover:text-white hover:bg-[#F5F3EF] dark:hover:bg-[#1F242E] min-h-[38px] min-w-[38px] flex items-center justify-center"
                           >
@@ -529,7 +721,7 @@ export const NutritionView: React.FC = () => {
           {/* Left Source Picker */}
           <div className="lg:col-span-7 rounded-3xl border border-[#E6E3DD] dark:border-[#262A34] bg-white dark:bg-[#171A21] shadow-[0_2px_12px_-4px_rgba(24,25,27,0.04)] p-5 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="inline-flex rounded-xl bg-[#EFECE6] dark:bg-[#0F1115] p-1">
+              <div className="inline-flex flex-wrap max-w-full rounded-xl bg-[#EFECE6] dark:bg-[#0F1115] p-1 gap-0.5">
                 {(
                   [
                     ['whole', 'Whole Foods (Offline)'],
@@ -561,6 +753,16 @@ export const NutritionView: React.FC = () => {
                   </button>
                 ))}
               </div>
+
+              <button
+                type="button"
+                disabled={!isOnline}
+                onClick={triggerMealScanPicker}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[#2E6F5E]/40 dark:border-[#4BA38B]/40 px-3 py-1.5 text-xs font-semibold text-[#2E6F5E] dark:text-[#4BA38B] hover:bg-[#2E6F5E]/5 disabled:opacity-55 disabled:cursor-not-allowed min-h-[36px]"
+              >
+                {isOnline ? <Sparkles className="w-3.5 h-3.5" /> : <WifiOff className="w-3.5 h-3.5" />}
+                {isOnline ? 'Scan meal with camera' : 'Needs internet'}
+              </button>
             </div>
 
             {addMode === 'whole' && (
@@ -960,7 +1162,8 @@ export const NutritionView: React.FC = () => {
                         carbsG: tpl.carbsG,
                         fatG: tpl.fatG,
                         source: 'saved_meal',
-                        isEstimated: false,
+                        isEstimated: Boolean(tpl.mealBreakdown?.isAiScan),
+                        mealBreakdown: tpl.mealBreakdown,
                       });
                       setTab('log');
                     }}
@@ -1194,6 +1397,230 @@ export const NutritionView: React.FC = () => {
             </div>
           </div>
         </div>
+      )}
+
+      {/* Missing Gemini API Key Explanation Modal */}
+      {showMissingKeyModal &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-4"
+            onClick={() => setShowMissingKeyModal(false)}
+          >
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label="Gemini API key required"
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-md rounded-3xl bg-white dark:bg-[#171A21] border border-[#E6E3DD] dark:border-[#262A34] p-6 space-y-4 shadow-2xl"
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-center gap-2">
+                  <Sparkles className="w-5 h-5 text-[#2E6F5E] dark:text-[#4BA38B]" />
+                  <h3 className="text-base font-semibold">Set up AI Photo Meal Scan</h3>
+                </div>
+                <button
+                  type="button"
+                  aria-label="Close API key prompt"
+                  onClick={() => setShowMissingKeyModal(false)}
+                  className="p-2 rounded-lg text-[#6B7280] hover:bg-[#FAF9F7] dark:hover:bg-[#0F1115]"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <p className="text-sm text-[#525866] dark:text-[#A1A7B3] leading-relaxed">
+                Forma has no backend server, so meal photo recognition sends photos directly from your browser using your own free Gemini API key stored only on this device.
+              </p>
+              <a
+                href="https://aistudio.google.com/apikey"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#2E6F5E] dark:text-[#4BA38B] hover:underline"
+              >
+                Create a free key at Google AI Studio
+                <ExternalLink className="w-3.5 h-3.5" />
+              </a>
+              <div className="flex flex-col-reverse sm:flex-row gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowMissingKeyModal(false);
+                    setScanModalState({
+                      breakdown: buildEmptyManualMealBreakdown(),
+                      mealType: getDefaultMealTypeForHour(),
+                    });
+                  }}
+                  className="rounded-2xl border border-[#E6E3DD] dark:border-[#262A34] px-4 py-3 text-xs font-semibold hover:bg-[#F5F3EF] dark:hover:bg-[#1F242E] min-h-[44px]"
+                >
+                  Build meal manually
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowMissingKeyModal(false);
+                    setActiveSection('settings');
+                  }}
+                  className="flex-1 rounded-2xl bg-[#2E6F5E] hover:bg-[#24594B] text-white px-4 py-3 text-xs font-semibold min-h-[44px]"
+                >
+                  Open Settings
+                </button>
+              </div>
+            </div>
+          </div>,
+          document.body,
+        )}
+
+      {/* One-Time Privacy Notice Before First Scan */}
+      {showPrivacyNoticeModal &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-4"
+            onClick={() => setShowPrivacyNoticeModal(false)}
+          >
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label="Meal photo privacy notice"
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-md rounded-3xl bg-white dark:bg-[#171A21] border border-[#E6E3DD] dark:border-[#262A34] p-6 space-y-4 shadow-2xl"
+            >
+              <div className="flex items-start justify-between gap-3">
+                <h3 className="text-base font-semibold">Before your first meal scan</h3>
+                <button
+                  type="button"
+                  aria-label="Cancel scan"
+                  onClick={() => setShowPrivacyNoticeModal(false)}
+                  className="p-2 rounded-lg text-[#6B7280]"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <p className="text-sm text-[#525866] dark:text-[#A1A7B3] leading-relaxed">
+                Your photo is sent to Google Gemini to recognise the food. Estimates may be off — always check the amounts.
+              </p>
+              <div className="flex flex-col-reverse sm:flex-row gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowPrivacyNoticeModal(false)}
+                  className="rounded-2xl border border-[#E6E3DD] dark:border-[#262A34] px-4 py-3 text-xs font-semibold min-h-[44px]"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    updateProfile({ aiScanNoticeAccepted: true });
+                    setShowPrivacyNoticeModal(false);
+                    scanFileInputRef.current?.click();
+                  }}
+                  className="flex-1 rounded-2xl bg-[#2E6F5E] hover:bg-[#24594B] text-white px-4 py-3 text-xs font-semibold min-h-[44px]"
+                >
+                  Continue to Camera / Photo
+                </button>
+              </div>
+            </div>
+          </div>,
+          document.body,
+        )}
+
+      {/* Analysing / Error Overlay */}
+      {scanPhase !== 'idle' &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div className="fixed inset-0 z-50 bg-black/65 backdrop-blur-xs flex items-center justify-center p-4">
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label={scanPhase === 'analysing' ? 'Analysing meal photo' : 'Meal scan error'}
+              className="w-full max-w-sm rounded-3xl bg-white dark:bg-[#171A21] border border-[#E6E3DD] dark:border-[#262A34] p-6 space-y-4 text-center shadow-2xl"
+            >
+              {scanPreviewUrl && (
+                <img
+                  src={scanPreviewUrl}
+                  alt="Captured meal"
+                  className="w-full h-44 rounded-2xl object-cover border border-[#E6E3DD] dark:border-[#262A34]"
+                />
+              )}
+
+              {scanPhase === 'analysing' ? (
+                <div className="space-y-2 py-2">
+                  <Loader2 className="w-7 h-7 animate-spin text-[#2E6F5E] dark:text-[#4BA38B] mx-auto" />
+                  <p className="text-sm font-semibold">Analysing your meal…</p>
+                  <p className="text-xs text-[#6B7280] dark:text-[#9CA3AF]">
+                    Identifying ingredients and portions so you can review them.
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  <div>
+                    <p className="text-base font-semibold">Couldn&apos;t recognise this meal</p>
+                    {scanErrorDetail && (
+                      <p className="text-xs text-[#6B7280] dark:text-[#9CA3AF] mt-1">
+                        {scanErrorDetail}
+                      </p>
+                    )}
+                  </div>
+                  <div className="flex flex-col gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setScanPhase('idle');
+                        scanFileInputRef.current?.click();
+                      }}
+                      className="w-full rounded-2xl bg-[#2E6F5E] hover:bg-[#24594B] text-white py-3 text-xs font-semibold min-h-[44px]"
+                    >
+                      Try again
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setScanPhase('idle');
+                        setScanModalState({
+                          breakdown: buildEmptyManualMealBreakdown(),
+                          mealType: getDefaultMealTypeForHour(),
+                          previewPhotoUrl: scanPreviewUrl,
+                        });
+                      }}
+                      className="w-full rounded-2xl border border-[#E6E3DD] dark:border-[#262A34] py-3 text-xs font-semibold hover:bg-[#F5F3EF] dark:hover:bg-[#1F242E] min-h-[44px]"
+                    >
+                      Add ingredients manually
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setScanPhase('idle');
+                        setScanPreviewUrl(undefined);
+                      }}
+                      className="w-full py-2 text-xs text-[#6B7280] hover:text-[#18191B] dark:hover:text-white"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>,
+          document.body,
+        )}
+
+      {/* Review & Edit Meal Breakdown Screen */}
+      {scanModalState && (
+        <MealScanModal
+          initialBreakdown={scanModalState.breakdown}
+          initialMealType={scanModalState.mealType}
+          previewPhotoUrl={scanModalState.previewPhotoUrl}
+          savedMeals={savedMeals}
+          isOnline={isOnline}
+          editingEntryId={scanModalState.editingEntryId}
+          onClose={() => {
+            setScanModalState(null);
+            setScanPreviewUrl(undefined);
+            setScanThumbnailUrl(undefined);
+          }}
+          onLogMeal={handleConfirmMealScanLog}
+          onSaveTemplate={handleSaveScanAsTemplate}
+        />
       )}
     </div>
   );

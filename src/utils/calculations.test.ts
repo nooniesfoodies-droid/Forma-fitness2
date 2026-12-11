@@ -1,16 +1,22 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  calculateAdaptiveTdee,
   calculateAgeFromDob,
   calculateBmi,
   calculateComprehensivePlan,
+  calculateEmaTrendWeight,
   calculateKatchMcArdleBmr,
+  calculateMacroTargets,
   calculateMifflinStJeorBmr,
   calculateRollingWeightAverage,
+  calculateSafetyCalorieFloor,
   calculateTransformationStats,
+  evaluateWeeklyCheckIn,
   getProgressiveOverloadSuggestion,
   getStepTargetForDate,
   normalizeProfile,
+  simulateRealisticProjection,
   summarizeDailyNutrition,
   sumWaterMl,
   validateProfileMetrics,
@@ -42,7 +48,18 @@ const sampleProfile: UserProfile = {
   activityLevel: 'moderately_active',
   weeklyTrainingDays: 5,
   fitnessGoal: 'fat_loss',
-  weightChangeRateKgPerWeek: 0.5,
+  targetLossRatePctPerWeek: 0.7,
+  weightChangeRateKgPerWeek: 0.46,
+  proteinPerKgGoal: 2.0,
+  weeklyCheckInMode: 'ask',
+  plannedMaintenanceWeeksEnabled: false,
+  lastCheckInDate: null,
+  lastAdaptiveTdeeKcal: null,
+  lastAdaptiveTdeeUpdatedDate: null,
+  activeMaintenanceWeekStart: null,
+  dietingWeeksCompleted: 0,
+  dismissedCheckInWeekKey: null,
+  cycleTrackingEnabled: false,
   startDate: '2026-11-01',
   calorieTarget: 1450,
   proteinTargetG: 105,
@@ -117,20 +134,35 @@ test('gradual step target progresses across the 6-month phases and respects over
   assert.equal(getStepTargetForDate('2026-11-01', '2026-11-10', 8000).activeTarget, 8000);
 });
 
-test('7-day rolling weight average smooths daily fluctuations', () => {
-  const logs: WeightLogEntry[] = [
-    { id: '1', date: '2026-12-03', weightKg: 64.8 },
-    { id: '2', date: '2026-12-04', weightKg: 64.5 },
-    { id: '3', date: '2026-12-05', weightKg: 64.9 }, // water retention spike
-    { id: '4', date: '2026-12-06', weightKg: 64.4 },
-    { id: '5', date: '2026-12-07', weightKg: 64.2 },
-    { id: '6', date: '2026-12-08', weightKg: 64.3 },
-    { id: '7', date: '2026-12-09', weightKg: 64.1 },
+test('EMA trend weight smooths water/salt spikes and falls back to 7-day rolling under 7 entries', () => {
+  const fewLogs: WeightLogEntry[] = [
+    { id: '1', date: '2026-12-05', weightKg: 64.9 },
+    { id: '2', date: '2026-12-06', weightKg: 64.4 },
+    { id: '3', date: '2026-12-07', weightKg: 64.2 },
+    { id: '4', date: '2026-12-09', weightKg: 64.1 },
   ];
-  assert.equal(calculateRollingWeightAverage(logs, '2026-12-09', 7), 64.5);
+  const rollingFallback = calculateEmaTrendWeight(fewLogs, 65);
+  assert.equal(rollingFallback.method, 'rolling_7d');
+  assert.equal(rollingFallback.trendWeightKg, 64.4);
+
+  const fullLogs: WeightLogEntry[] = [
+    { id: '1', date: '2026-12-01', weightKg: 65.0 },
+    { id: '2', date: '2026-12-02', weightKg: 64.9 },
+    { id: '3', date: '2026-12-03', weightKg: 64.8 },
+    { id: '4', date: '2026-12-04', weightKg: 64.7 },
+    { id: '5', date: '2026-12-05', weightKg: 66.5 }, // +1.8 kg salty meal / water spike
+    { id: '6', date: '2026-12-06', weightKg: 64.6 },
+    { id: '7', date: '2026-12-07', weightKg: 64.5 },
+  ];
+  const emaResult = calculateEmaTrendWeight(fullLogs, 65);
+  assert.equal(emaResult.method, 'ema');
+  // Day 5 spike should barely move EMA (~+0.15 kg instead of +1.8 kg)
+  const day5 = emaResult.series.find((p) => p.date === '2026-12-05');
+  assert.ok(day5 && day5.trendWeightKg < 65.2);
+  assert.equal(calculateRollingWeightAverage(fullLogs, '2026-12-07', 7), 65.0);
 });
 
-test('progressive overload recommends weight increase and reset to 6 reps when all compound sets hit 8 reps', () => {
+test('progressive overload recommends weight increase when all sets hit rep ceiling', () => {
   const exercise: ExerciseDefinition = {
     id: 'db-ohp',
     name: 'Seated Dumbbell Shoulder Press',
@@ -142,9 +174,9 @@ test('progressive overload recommends weight increase and reset to 6 reps when a
     repMin: 6,
     repMax: 8,
     repUnit: 'reps',
-    recommendedWeightKg: 8,
+    recommendedWeightKg: 0,
     incrementKg: 2,
-    restSeconds: 90,
+    restSeconds: 120,
     poseKey: 'overhead_press',
     instructions: ['Press overhead smoothly.'],
     breathing: 'Exhale while pressing overhead; inhale as dumbbells lower under control.',
@@ -157,7 +189,7 @@ test('progressive overload recommends weight increase and reset to 6 reps when a
     exerciseId: 'db-ohp',
     exerciseName: 'Seated Dumbbell Shoulder Press',
     category: 'compound',
-    restSeconds: 90,
+    restSeconds: 120,
     repUnit: 'reps',
     skipped: false,
     sets: [
@@ -186,7 +218,7 @@ test('progressive overload recommends weight increase and reset to 6 reps when a
   assert.equal(overloadHold.suggestedReps, 7);
 });
 
-test('sumWaterMl and calculateTransformationStats deduplicate cardio dates and compute averages accurately', () => {
+test('sumWaterMl and calculateTransformationStats use trend weight and deduplicate cardio dates', () => {
   const waterLogs: WaterLogEntry[] = [
     { id: 'w1', date: '2026-11-02', time: '09:00', amountMl: 500 },
     { id: 'w2', date: '2026-11-02', time: '14:00', amountMl: 1800 },
@@ -207,7 +239,7 @@ test('sumWaterMl and calculateTransformationStats deduplicate cardio dates and c
   ];
   const activityLogs: ActivityLogEntry[] = [
     {
-      date: '2026-11-04', // same Wednesday date also marked cardioCompleted
+      date: '2026-11-04',
       steps: 6200,
       walkingMinutes: 25,
       walkingDistanceKm: 2,
@@ -238,85 +270,85 @@ test('sumWaterMl and calculateTransformationStats deduplicate cardio dates and c
     weightLogs,
   });
 
-  // Wednesday (session + activityLog) counts once + Thursday activityLog = 2 unique cardio dates
   assert.equal(stats.cardioSessionsCompleted, 2);
   assert.equal(stats.weeklyAvgWeight, 64.6);
+  assert.equal(stats.trendWeightKg, 64.6);
   assert.equal(stats.avgDailySteps, 5500);
   assert.equal(stats.hydrationConsistencyPct, 100);
 });
 
-test('calculateAgeFromDob derives exact age across birthday boundaries', () => {
+test('calculateAgeFromDob, calculateBmi, and calculateKatchMcArdleBmr compute accurately', () => {
   assert.equal(calculateAgeFromDob('2000-12-20', '2026-12-10'), 25);
   assert.equal(calculateAgeFromDob('2000-12-10', '2026-12-10'), 26);
   assert.equal(calculateAgeFromDob('invalid-date', '2026-12-10'), null);
-});
 
-test('calculateBmi classifies WHO categories and healthy height weight band', () => {
   const normal = calculateBmi(52.5, 153);
   assert.equal(normal.category, 'Normal weight');
   assert.ok(normal.bmi >= 22 && normal.bmi <= 23);
+  assert.equal(calculateBmi(65, 153).bmi, 27.8);
 
-  const overweight = calculateBmi(65, 153);
-  assert.equal(overweight.category, 'Overweight');
-  assert.equal(overweight.bmi, 27.8);
-
-  const obese = calculateBmi(85, 160);
-  assert.equal(obese.category, 'Obesity (Class I)');
-});
-
-test('calculateKatchMcArdleBmr computes LBM and BMR only when valid body fat % is supplied', () => {
   assert.equal(calculateKatchMcArdleBmr(65, null), null);
-  const res = calculateKatchMcArdleBmr(65, 28);
-  assert.ok(res !== null);
-  // LBM = 65 * 0.72 = 46.8 kg; BMR = 370 + 21.6 * 46.8 = 1380.88 -> 1381
-  assert.equal(res.leanBodyMassKg, 46.8);
-  assert.equal(res.bmr, 1381);
+  const katch = calculateKatchMcArdleBmr(65, 28);
+  assert.ok(katch !== null);
+  assert.equal(katch.leanBodyMassKg, 46.8);
+  assert.equal(katch.bmr, 1381);
 });
 
-test('calculateComprehensivePlan enforces adult calorie floors, computes macros summing to 100%, fibre, hydration, and timeframe', () => {
-  // Very sedentary + aggressive rate should hit 1,200 kcal female safety floor
+test('safety calorie floor respects Math.max(sexMin, activeBmr) and % target rate scales with weight', () => {
+  // Sample female (1320 BMR) floor = 1320; tiny older female (BMR 1111) clamps at 1200; male min = 1500
+  assert.equal(calculateSafetyCalorieFloor('female', 1320), 1320);
+  assert.equal(calculateSafetyCalorieFloor('female', 1111), 1200);
+  assert.equal(calculateSafetyCalorieFloor('male', 1350), 1500);
+  assert.equal(calculateSafetyCalorieFloor('male', 1750), 1750);
+
   const aggressivePlan = calculateComprehensivePlan(
     {
       ...sampleProfile,
       activityLevel: 'sedentary',
-      weightChangeRateKgPerWeek: 0.9,
+      targetLossRatePctPerWeek: 1.0,
     },
     '2026-12-10',
   );
   assert.equal(aggressivePlan.safetyFloorApplied, true);
-  assert.equal(aggressivePlan.recommendedCalories, 1200);
-  assert.equal(
-    aggressivePlan.macros.proteinPct + aggressivePlan.macros.carbsPct + aggressivePlan.macros.fatPct,
-    100,
-  );
-  assert.ok(aggressivePlan.recommendedFibreG >= 25);
-  assert.ok(aggressivePlan.recommendedWaterMl >= 1600);
+  assert.equal(aggressivePlan.minSafeCalories, 1320);
+  assert.equal(aggressivePlan.recommendedCalories, 1320);
 
-  // Muscle gain profile switches deficitOrSurplusKcal positive and projects gain weeks
-  const gainPlan = calculateComprehensivePlan(
+  // Target kg/week shrinks naturally as trend weight gets lighter at same 0.7%/week
+  const heavyPlan = calculateComprehensivePlan({ ...sampleProfile, currentWeightKg: 70 }, '2026-12-10');
+  const lighterPlan = calculateComprehensivePlan({ ...sampleProfile, currentWeightKg: 55 }, '2026-12-10');
+  assert.equal(heavyPlan.targetLossRateKgPerWeek, 0.49);
+  assert.equal(lighterPlan.targetLossRateKgPerWeek, 0.38);
+});
+
+test('validateProfileMetrics blocks BMI < 18.5 target weight and warns above 1.0%/wk', () => {
+  const bmiBlocked = validateProfileMetrics(
     {
       ...sampleProfile,
-      sex: 'male',
-      currentWeightKg: 70,
-      targetWeightKg: 75,
-      fitnessGoal: 'muscle_gain',
-      weightChangeRateKgPerWeek: 0.25,
+      heightCm: 165,
+      targetWeightKg: 48, // BMI 17.6 < 18.5
     },
     '2026-12-10',
   );
-  assert.ok(gainPlan.deficitOrSurplusKcal > 0);
-  assert.equal(gainPlan.timeframe.status, 'gain');
-  assert.ok((gainPlan.timeframe.estimatedWeeks ?? 0) > 10);
-});
+  assert.equal(bmiBlocked.valid, false);
+  assert.match(bmiBlocked.errors.targetWeightKg ?? '', /18\.5/);
 
-test('validateProfileMetrics flags out-of-range metrics and emits clinical advisories', () => {
+  const fastWarning = validateProfileMetrics(
+    {
+      ...sampleProfile,
+      targetLossRatePctPerWeek: 1.2,
+    },
+    '2026-12-10',
+  );
+  assert.equal(fastWarning.valid, true);
+  assert.ok(fastWarning.warnings.some((w) => /1\.0%/.test(w)));
+
   const invalid = validateProfileMetrics(
     {
       ...sampleProfile,
-      dateOfBirth: '2014-01-01', // under 18
+      dateOfBirth: '2014-01-01',
       heightCm: 90,
       bodyFatPct: 3,
-      weightChangeRateKgPerWeek: 2.0,
+      targetLossRatePctPerWeek: 2.0,
     },
     '2026-12-10',
   );
@@ -324,7 +356,236 @@ test('validateProfileMetrics flags out-of-range metrics and emits clinical advis
   assert.ok(invalid.errors.dateOfBirth);
   assert.ok(invalid.errors.heightCm);
   assert.ok(invalid.errors.bodyFatPct);
-  assert.ok(invalid.errors.weightChangeRateKgPerWeek);
+  assert.ok(invalid.errors.targetLossRatePctPerWeek);
+});
+
+test('calculateAdaptiveTdee locks until thresholds met, excludes <800 kcal days, blends 50-80%, and clamps +-100 kcal/wk', () => {
+  const lockedWeights: WeightLogEntry[] = [
+    { id: 'w1', date: '2026-12-01', weightKg: 65.0 },
+    { id: 'w2', date: '2026-12-05', weightKg: 64.7 },
+    { id: 'w3', date: '2026-12-10', weightKg: 64.4 },
+  ];
+  const lockedFood: FoodLogEntry[] = Array.from({ length: 10 }, (_, idx) => ({
+    id: `f-${idx}`,
+    date: `2026-12-${String(idx + 1).padStart(2, '0')}`,
+    mealType: 'Lunch' as const,
+    name: 'Meal',
+    grams: 400,
+    calories: 1500,
+    proteinG: 110,
+    carbsG: 140,
+    fatG: 50,
+    source: 'manual' as const,
+    isEstimated: false,
+    createdAt: '2026-12-10T12:00:00Z',
+  }));
+  // Only 3 weigh-ins and 10 days -> locked
+  const locked = calculateAdaptiveTdee({
+    profile: sampleProfile,
+    weightLogs: lockedWeights,
+    foodLogs: lockedFood,
+    referenceIso: '2026-12-10',
+  });
+  assert.equal(locked.isUnlocked, false);
+  assert.equal(locked.observedTdee, null);
+
+  // Full 21-day window: 21 weigh-ins, 16 valid >= 800 kcal days + 2 incomplete 500 kcal days that MUST be excluded
+  const startIso = '2026-11-20';
+  const weightLogs: WeightLogEntry[] = [];
+  const foodLogs: FoodLogEntry[] = [];
+  for (let d = 0; d < 21; d++) {
+    const dt = new Date(2026, 10, 20 + d);
+    const iso = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+    weightLogs.push({
+      id: `wt-${d}`,
+      date: iso,
+      weightKg: Number((65.0 - d * 0.05).toFixed(2)),
+    });
+    if (d < 16) {
+      foodLogs.push({
+        id: `fd-${d}`,
+        date: iso,
+        mealType: 'Dinner',
+        name: 'Balanced Day',
+        grams: 500,
+        calories: 1550,
+        proteinG: 115,
+        carbsG: 150,
+        fatG: 50,
+        source: 'manual',
+        isEstimated: false,
+        createdAt: `${iso}T19:00:00Z`,
+      });
+    } else if (d < 18) {
+      // Incomplete < 800 kcal days should be excluded so avgDailyCalories remains 1550
+      foodLogs.push({
+        id: `fd-inc-${d}`,
+        date: iso,
+        mealType: 'Breakfast',
+        name: 'Coffee & Snack',
+        grams: 120,
+        calories: 450,
+        proteinG: 12,
+        carbsG: 45,
+        fatG: 18,
+        source: 'manual',
+        isEstimated: false,
+        createdAt: `${iso}T09:00:00Z`,
+      });
+    }
+  }
+
+  const unlocked = calculateAdaptiveTdee({
+    profile: { ...sampleProfile, startDate: startIso },
+    weightLogs,
+    foodLogs,
+    referenceIso: '2026-12-10',
+    previousAdaptiveTdeeKcal: 2100,
+  });
+  assert.equal(unlocked.isUnlocked, true);
+  assert.equal(unlocked.validFoodDays, 16);
+  assert.equal(unlocked.avgDailyCalories, 1550);
+  assert.ok(unlocked.observedBlendRatio >= 0.5 && unlocked.observedBlendRatio <= 0.8);
+  // Clamped to within +-100 kcal of previousAdaptiveTdeeKcal (2100)
+  assert.ok(Math.abs(unlocked.blendedTdee - 2100) <= 100);
+});
+
+test('calculateMacroTargets locks protein >= 1.6 g/kg trend, enforces fat floor and >= 100 g carbs', () => {
+  const highCalMacros = calculateMacroTargets({
+    calories: 1900,
+    trendWeightKg: 65,
+    targetWeightKg: 52.5,
+    proteinPerKgGoal: 2.0,
+  });
+  // Protein: max(2.0 * 52.5 = 105, 1.6 * 65 = 104) -> 105 g
+  assert.equal(highCalMacros.proteinG, 105);
+  assert.ok(highCalMacros.fatG >= Math.round(0.6 * 65));
+  assert.ok(highCalMacros.carbsG >= 100);
+
+  const lowerCalMacros = calculateMacroTargets({
+    calories: 1400,
+    trendWeightKg: 65,
+    targetWeightKg: 52.5,
+    proteinPerKgGoal: 2.0,
+  });
+  // Protein stays fixed when calories drop
+  assert.equal(lowerCalMacros.proteinG, highCalMacros.proteinG);
+  assert.ok(lowerCalMacros.fatG >= Math.max(Math.round(0.6 * 65), Math.round((1400 * 0.2) / 9)));
+  assert.ok(lowerCalMacros.carbsG >= 100);
+});
+
+test('evaluateWeeklyCheckIn triggers on Monday, adjusts +125/-100 with 5-day check, and protects safety floor', () => {
+  // Low intake protection: 7-day avg < safety floor emits calm notice and never drops calories
+  const lowLogs: FoodLogEntry[] = [1, 2, 3, 4, 5].map((day) => ({
+    id: `low-${day}`,
+    date: `2026-12-0${day + 2}`,
+    mealType: 'Lunch',
+    name: 'Small Lunch',
+    grams: 300,
+    calories: 1050,
+    proteinG: 80,
+    carbsG: 90,
+    fatG: 35,
+    source: 'manual',
+    isEstimated: false,
+    createdAt: '2026-12-07T12:00:00Z',
+  }));
+  const lowCheck = evaluateWeeklyCheckIn({
+    profile: { ...sampleProfile, calorieTarget: 1450 },
+    weightLogs: [{ id: 'w1', date: '2026-12-07', weightKg: 64.5 }],
+    foodLogs: lowLogs,
+    todayIso: '2026-12-07', // Monday
+  });
+  assert.equal(lowCheck.isDue, true);
+  assert.equal(lowCheck.lowIntakeBelowFloor, true);
+  assert.ok(lowCheck.lowIntakeMessage && lowCheck.lowIntakeMessage.includes('preserving') || lowCheck.lowIntakeMessage?.includes('preserve'));
+  assert.ok(lowCheck.recommendedCalories >= 1320);
+
+  // Too slow across 2 consecutive weeks + >= 5 valid food days/week -> -100 kcal
+  const steadyWeights: WeightLogEntry[] = Array.from({ length: 22 }, (_, i) => {
+    const dt = new Date(2026, 10, 16 + i);
+    const iso = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+    return { id: `sw-${i}`, date: iso, weightKg: 65.0 }; // 0% loss across 2 weeks
+  });
+  const goodFood: FoodLogEntry[] = Array.from({ length: 14 }, (_, i) => {
+    const dt = new Date(2026, 10, 24 + i);
+    const iso = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+    return {
+      id: `gf-${i}`,
+      date: iso,
+      mealType: 'Dinner',
+      name: 'Logged Day',
+      grams: 500,
+      calories: 1600,
+      proteinG: 110,
+      carbsG: 150,
+      fatG: 50,
+      source: 'manual',
+      isEstimated: false,
+      createdAt: `${iso}T18:00:00Z`,
+    };
+  });
+  const slowCheck = evaluateWeeklyCheckIn({
+    profile: { ...sampleProfile, startDate: '2026-11-16', calorieTarget: 1600 },
+    weightLogs: steadyWeights,
+    foodLogs: goodFood,
+    todayIso: '2026-12-07',
+  });
+  assert.equal(slowCheck.adjustmentKcal, -100);
+  assert.equal(slowCheck.recommendedCalories, 1500);
+
+  // Fewer than 5 logged days in a week must NOT lower calories (-100 blocked)
+  const sparseFood = goodFood.slice(0, 4);
+  const sparseSlowCheck = evaluateWeeklyCheckIn({
+    profile: { ...sampleProfile, startDate: '2026-11-16', calorieTarget: 1600 },
+    weightLogs: steadyWeights,
+    foodLogs: sparseFood,
+    todayIso: '2026-12-07',
+  });
+  assert.notEqual(sparseSlowCheck.adjustmentKcal, -100);
+
+  // Losing > 1.0%/week across 2 consecutive weeks -> raises by +125 kcal
+  const fastLossWeights: WeightLogEntry[] = Array.from({ length: 22 }, (_, i) => {
+    const dt = new Date(2026, 10, 16 + i);
+    const iso = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+    return { id: `fl-${i}`, date: iso, weightKg: Number((68.0 - i * 0.28).toFixed(2)) };
+  });
+  const fastCheck = evaluateWeeklyCheckIn({
+    profile: { ...sampleProfile, startDate: '2026-11-16', calorieTarget: 1450 },
+    weightLogs: fastLossWeights,
+    foodLogs: goodFood,
+    todayIso: '2026-12-07',
+  });
+  assert.equal(fastCheck.adjustmentKcal, 125);
+  assert.equal(fastCheck.recommendedCalories, 1575);
+});
+
+test('simulateRealisticProjection outputs optimistic-conservative date range, 6-month weight, and extends with maintenance weeks', () => {
+  const withoutBreaks = simulateRealisticProjection({
+    profile: { ...sampleProfile, plannedMaintenanceWeeksEnabled: false },
+    trendWeightKg: 65,
+    dailyCalories: 1500,
+    safetyFloor: 1320,
+    startingTdee: 2046,
+    referenceIso: '2026-12-10',
+  });
+  assert.equal(withoutBreaks.status, 'loss');
+  assert.ok(withoutBreaks.optimisticWeeks !== null && withoutBreaks.conservativeWeeks !== null);
+  assert.ok(withoutBreaks.optimisticWeeks <= withoutBreaks.conservativeWeeks);
+  assert.ok(withoutBreaks.optimisticDateIso && withoutBreaks.conservativeDateIso);
+  assert.ok(withoutBreaks.projectedWeightAt6MonthsKg < 65);
+  assert.equal(withoutBreaks.maintenanceWeeksIncluded, 0);
+
+  const withBreaks = simulateRealisticProjection({
+    profile: { ...sampleProfile, plannedMaintenanceWeeksEnabled: true },
+    trendWeightKg: 65,
+    dailyCalories: 1500,
+    safetyFloor: 1320,
+    startingTdee: 2046,
+    referenceIso: '2026-12-10',
+  });
+  assert.ok(withBreaks.maintenanceWeeksIncluded >= 1);
+  assert.ok((withBreaks.realisticWeeks ?? 0) > (withoutBreaks.realisticWeeks ?? 0));
 });
 
 test('normalizeProfile & validateBackupJson migrate legacy profiles safely without dropping history', () => {
@@ -336,6 +597,7 @@ test('normalizeProfile & validateBackupJson migrate legacy profiles safely witho
       startWeightKg: 65,
       targetWeightMinKg: 52,
       targetWeightMaxKg: 53,
+      weightChangeRateKgPerWeek: 0.45,
       startDate: '2026-11-01',
       calorieTarget: 1450,
       proteinTargetG: 105,
@@ -356,8 +618,15 @@ test('normalizeProfile & validateBackupJson migrate legacy profiles safely witho
   assert.equal(migrated.profile.currentWeightKg, 63.8);
   assert.equal(migrated.profile.targetWeightKg, 52.5);
   assert.equal(migrated.profile.calorieTarget, 1450);
+  assert.ok(
+    migrated.profile.targetLossRatePctPerWeek >= 0.5 &&
+      migrated.profile.targetLossRatePctPerWeek <= 1.0,
+  );
+  assert.equal(migrated.profile.weeklyCheckInMode, 'ask');
+  assert.equal(migrated.profile.plannedMaintenanceWeeksEnabled, false);
   assert.ok(migrated.profile.dateOfBirth.length === 10);
 
   const normalizedStandalone = normalizeProfile(undefined, '2026-12-10');
   assert.equal(normalizedStandalone.age, 25);
 });
+

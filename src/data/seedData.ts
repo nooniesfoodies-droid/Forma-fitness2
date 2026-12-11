@@ -36,7 +36,7 @@ export function createDefaultProfile(todayIso: string): UserProfile {
     sex: 'female',
     heightCm: 153,
     startWeightKg: 65.0,
-    currentWeightKg: 64.0,
+    currentWeightKg: 64.5,
     targetWeightKg: 52.5,
     targetWeightMinKg: 52.0,
     targetWeightMaxKg: 53.0,
@@ -44,12 +44,23 @@ export function createDefaultProfile(todayIso: string): UserProfile {
     activityLevel: 'moderately_active',
     weeklyTrainingDays: 5,
     fitnessGoal: 'fat_loss',
-    weightChangeRateKgPerWeek: 0.5,
+    targetLossRatePctPerWeek: 0.7,
+    weightChangeRateKgPerWeek: 0.45,
+    proteinPerKgGoal: 2.0,
+    weeklyCheckInMode: 'ask',
+    plannedMaintenanceWeeksEnabled: false,
+    lastCheckInDate: null,
+    lastAdaptiveTdeeKcal: null,
+    lastAdaptiveTdeeUpdatedDate: null,
+    activeMaintenanceWeekStart: null,
+    dietingWeeksCompleted: 2,
+    dismissedCheckInWeekKey: null,
+    cycleTrackingEnabled: false,
     startDate: addDaysISO(todayIso, -13), // Week 2 active so trends & step progression feel natural
     calorieTarget: 1500,
-    proteinTargetG: 108,
-    carbsTargetG: 162,
-    fatTargetG: 47,
+    proteinTargetG: 105,
+    carbsTargetG: 155,
+    fatTargetG: 45,
     fibreTargetG: 25,
     waterTargetMl: 2200,
     stepTargetOverride: null,
@@ -237,6 +248,28 @@ export function createSeedBundle(todayIso: string = formatDateISO()): AppSeedBun
       );
 
       const plan = getWorkoutPlanForDay(dayName);
+      const seedSampleWeights: Record<string, number> = {
+        'bb-bent-over-row': 25,
+        'incline-db-press': 8,
+        'seated-db-shoulder-press': 7,
+        'db-lateral-raise': 4,
+        'ez-bicep-curl': 12.5,
+        'db-oh-tricep-ext': 8,
+        'bb-hip-thrust': 40,
+        'goblet-squat': 15,
+        'bulgarian-split-squat': 8,
+        'standing-calf-raises': 10,
+        'single-arm-db-row': 12,
+        'flat-db-chest-press': 9,
+        'db-pullover': 10,
+        'rear-delt-fly': 4,
+        'db-hammer-curl': 6,
+        'ez-skullcrusher': 12.5,
+        'bb-rdl': 35,
+        'bb-back-squat': 35,
+        'kb-swing': 15,
+        'single-leg-hip-thrust': 8,
+      };
       if (!plan.isRestDay && i !== 4) {
         // Leave 1 missed day on i=4 so consistency isn't a fake 100%, and progress overload is realistic
         const isSecondWeek = i >= 7;
@@ -245,6 +278,9 @@ export function createSeedBundle(todayIso: string = formatDateISO()): AppSeedBun
           date,
           day: dayName,
           workoutTitle: plan.title,
+          weekNumber: isSecondWeek ? 2 : 1,
+          phaseLabel: isSecondWeek ? 'Week 2 · Foundation & Technique' : 'Week 1 · Foundation & Technique',
+          isDeload: false,
           startedAt: `${date}T17:30:00Z`,
           finishedAt: `${date}T18:16:00Z`,
           elapsedSeconds: plan.estimatedMinutes * 60,
@@ -256,16 +292,17 @@ export function createSeedBundle(todayIso: string = formatDateISO()): AppSeedBun
             restSeconds: ex.restSeconds,
             repUnit: ex.repUnit,
             skipped: false,
-            sets: Array.from({ length: ex.sets }, (_, sIdx) => ({
+            sets: Array.from({ length: Math.min(ex.sets, 2) }, (_, sIdx) => ({
               setNumber: sIdx + 1,
               targetReps: ex.repMax,
               reps:
                 ex.repUnit === 'reps'
                   ? isSecondWeek
-                    ? ex.repMax
-                    : Math.max(ex.repMin, ex.repMax - (sIdx === 2 ? 1 : 0))
+                    ? Math.min(ex.repMax, ex.repMin + 2)
+                    : ex.repMin
                   : ex.repMax,
-              weightKg: ex.recommendedWeightKg,
+              weightKg: seedSampleWeights[ex.id] ?? ex.recommendedWeightKg,
+              rir: 3,
               completed: true,
               completedAt: `${date}T17:45:00Z`,
             })),

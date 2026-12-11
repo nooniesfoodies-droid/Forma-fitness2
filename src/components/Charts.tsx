@@ -57,14 +57,17 @@ export const ProgressRing: React.FC<{
 
 export interface WeightPoint {
   date: string;
-  weightKg: number;
-  rollingAvgKg: number;
+  weightKg?: number;
+  rawWeightKg?: number;
+  rollingAvgKg?: number;
+  trendWeightKg?: number;
 }
 
 export const WeightTrendChart: React.FC<{
   points: WeightPoint[];
   goalMidKg: number;
-}> = ({ points, goalMidKg }) => {
+  trendMethod?: 'ema' | 'rolling_7d' | 'baseline';
+}> = ({ points, goalMidKg, trendMethod = 'ema' }) => {
   if (points.length === 0) {
     return (
       <div className="h-44 flex items-center justify-center text-sm text-[#6B7280] dark:text-[#9CA3AF]">
@@ -72,6 +75,12 @@ export const WeightTrendChart: React.FC<{
       </div>
     );
   }
+
+  const normalized = points.map((p) => {
+    const raw = p.rawWeightKg ?? p.weightKg ?? 0;
+    const trend = p.trendWeightKg ?? p.rollingAvgKg ?? raw;
+    return { date: p.date, raw, trend };
+  });
 
   const W = 560;
   const H = 190;
@@ -82,20 +91,24 @@ export const WeightTrendChart: React.FC<{
   const plotW = W - padL - padR;
   const plotH = H - padT - padB;
 
-  const allVals = points.flatMap((p) => [p.weightKg, p.rollingAvgKg]);
+  const allVals = normalized.flatMap((p) => [p.raw, p.trend]);
   const minVal = Math.floor(Math.min(...allVals, goalMidKg) - 0.5);
   const maxVal = Math.ceil(Math.max(...allVals) + 0.5);
   const span = Math.max(2, maxVal - minVal);
 
   const xFor = (idx: number) =>
-    points.length === 1 ? padL + plotW / 2 : padL + (idx / (points.length - 1)) * plotW;
+    normalized.length === 1 ? padL + plotW / 2 : padL + (idx / (normalized.length - 1)) * plotW;
   const yFor = (val: number) => padT + ((maxVal - val) / span) * plotH;
 
-  const avgPath = points
-    .map((p, i) => `${i === 0 ? 'M' : 'L'} ${xFor(i).toFixed(1)} ${yFor(p.rollingAvgKg).toFixed(1)}`)
+  const avgPath = normalized
+    .map((p, i) => `${i === 0 ? 'M' : 'L'} ${xFor(i).toFixed(1)} ${yFor(p.trend).toFixed(1)}`)
     .join(' ');
 
   const goalY = yFor(goalMidKg);
+  const trendLabel =
+    trendMethod === 'rolling_7d'
+      ? 'Trend weight (7-day rolling fallback)'
+      : 'EMA trend weight (α = 0.1)';
 
   return (
     <div className="w-full overflow-hidden">
@@ -132,19 +145,19 @@ export const WeightTrendChart: React.FC<{
           </g>
         )}
 
-        {/* Daily dots */}
-        {points.map((p, i) => (
+        {/* Daily raw weigh-ins as dots */}
+        {normalized.map((p, i) => (
           <circle
             key={p.date}
             cx={xFor(i)}
-            cy={yFor(p.weightKg)}
-            r="3.2"
+            cy={yFor(p.raw)}
+            r="3.4"
             fill="#94A3B8"
-            opacity="0.7"
+            opacity="0.75"
           />
         ))}
 
-        {/* 7-day rolling average curve */}
+        {/* Smoothed EMA trend weight line */}
         <path
           d={avgPath}
           fill="none"
@@ -155,31 +168,31 @@ export const WeightTrendChart: React.FC<{
         />
 
         {/* X-axis first, mid, last dates */}
-        {[0, Math.floor((points.length - 1) / 2), points.length - 1]
+        {[0, Math.floor((normalized.length - 1) / 2), normalized.length - 1]
           .filter((v, idx, arr) => arr.indexOf(v) === idx)
           .map((idx) => (
             <text
               key={idx}
               x={xFor(idx)}
               y={H - 8}
-              textAnchor={idx === 0 ? 'start' : idx === points.length - 1 ? 'end' : 'middle'}
+              textAnchor={idx === 0 ? 'start' : idx === normalized.length - 1 ? 'end' : 'middle'}
               fontSize="10"
               fill="currentColor"
               opacity="0.55"
               className="font-mono"
             >
-              {points[idx].date.slice(5)}
+              {normalized[idx].date.slice(5)}
             </text>
           ))}
       </svg>
-      <div className="mt-1.5 flex items-center gap-4 text-xs text-[#6B7280] dark:text-[#9CA3AF]">
+      <div className="mt-1.5 flex flex-wrap items-center gap-4 text-xs text-[#6B7280] dark:text-[#9CA3AF]">
         <span className="inline-flex items-center gap-1.5">
           <span className="w-2.5 h-2.5 rounded-full bg-slate-400" />
-          Daily weigh-in
+          Raw weigh-in (dots)
         </span>
         <span className="inline-flex items-center gap-1.5">
           <span className="w-4 h-0.5 bg-[#2E6F5E]" />
-          7-day rolling average
+          {trendLabel}
         </span>
       </div>
     </div>

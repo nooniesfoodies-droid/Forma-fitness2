@@ -7,7 +7,7 @@ import type {
   UserProfile,
   WorkoutSession,
 } from '../types/fitness';
-import { getWorkoutPlanForDay } from '../data/workoutProgram';
+import { resolveScheduledPlanForDay } from '../data/workoutProgram';
 import {
   addDaysISO,
   calculateRollingWeightAverage,
@@ -455,7 +455,7 @@ export function buildDailyRecapData(
 
   // Training for target date
   const scheduledDay = getDayOfWeekFromISO(targetDateIso);
-  const scheduledPlan = getWorkoutPlanForDay(scheduledDay);
+  const scheduledPlan = resolveScheduledPlanForDay(scheduledDay, data.scheduleOverrides);
   const completedSessions = workoutSessions.filter(
     (s) => s.date === targetDateIso && s.status === 'completed',
   );
@@ -737,7 +737,7 @@ export function buildDailyRecapData(
 
   // Story 8: Today's focus (3 priorities for todayIso)
   const todayDayName = getDayOfWeekFromISO(todayIso);
-  const todayPlan = getWorkoutPlanForDay(todayDayName);
+  const todayPlan = resolveScheduledPlanForDay(todayDayName, data.scheduleOverrides);
   const todayStepPhase = getStepTargetForDate(profile.startDate, todayIso, profile.stepTargetOverride);
 
   const todayPriorities: string[] = [];
@@ -1041,7 +1041,7 @@ export function buildWeeklyRecapData(
   // Daily bar chart points M..S
   const dailyBars: WeeklyDayBarPoint[] = cur.dates.map((d) => {
     const dayName = getDayOfWeekFromISO(d);
-    const plan = getWorkoutPlanForDay(dayName);
+    const plan = resolveScheduledPlanForDay(dayName, data.scheduleOverrides);
     const doneWorkout = cur.completedInWeek.some((s) => s.date === d);
     const act = activityLogs.find((a) => a.date === d);
     const steps = act?.steps ?? 0;

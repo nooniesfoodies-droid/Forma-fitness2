@@ -5,6 +5,8 @@ import { useApp } from '../context/AppContext';
 import type { ProgressPhotoEntry } from '../types/fitness';
 import {
   addDaysISO,
+  buildWeightTrendSeries,
+  calculateEmaTrendWeight,
   calculateRollingWeightAverage,
   formatTargetWeightLabel,
   round1,
@@ -23,6 +25,7 @@ export const WeightMeasurementsView: React.FC = () => {
     deleteMeasurementLog,
     addProgressPhoto,
     deleteProgressPhoto,
+    logCycleDay,
   } = useApp();
 
   const { profile, weightLogs, measurementLogs, progressPhotos } = data;
@@ -69,33 +72,32 @@ export const WeightMeasurementsView: React.FC = () => {
     () => [...weightLogs].sort((a, b) => a.date.localeCompare(b.date)),
     [weightLogs],
   );
-  const weightsUpToSelected = useMemo(
-    () => sortedWeights.filter((w) => w.date <= selectedDate),
-    [sortedWeights, selectedDate],
-  );
   const prevDayIso = addDaysISO(selectedDate, -1);
   const prevDayEntry = sortedWeights.find((w) => w.date === prevDayIso);
-  const latestWeight =
-    existingToday?.weightKg ??
-    (weightsUpToSelected.length > 0
-      ? weightsUpToSelected[weightsUpToSelected.length - 1].weightKg
-      : sortedWeights.length > 0
-      ? sortedWeights[sortedWeights.length - 1].weightKg
-      : profile.startWeightKg);
 
-  const weeklyAvg = calculateRollingWeightAverage(sortedWeights, selectedDate, 7) ?? latestWeight;
-  const monthlyAvg = calculateRollingWeightAverage(sortedWeights, selectedDate, 30) ?? latestWeight;
-  const overallChange = round1(weeklyAvg - profile.startWeightKg);
+  const trendInfo = useMemo(
+    () =>
+      calculateEmaTrendWeight(
+        sortedWeights,
+        profile.currentWeightKg || profile.startWeightKg,
+        selectedDate,
+      ),
+    [sortedWeights, profile.currentWeightKg, profile.startWeightKg, selectedDate],
+  );
+  const emaTrendWeight = trendInfo.trendWeightKg;
+  const monthlyAvg = calculateRollingWeightAverage(sortedWeights, selectedDate, 30) ?? emaTrendWeight;
+  const overallChange = round1(emaTrendWeight - profile.startWeightKg);
   const goalMid = round1((profile.targetWeightMinKg + profile.targetWeightMaxKg) / 2);
-  const remainingKg = round1(Math.max(0, weeklyAvg - goalMid));
+  const remainingKg = round1(Math.max(0, emaTrendWeight - goalMid));
 
-  const chartPoints = useMemo(() => {
-    return sortedWeights.map((entry) => ({
-      date: entry.date,
-      weightKg: entry.weightKg,
-      rollingAvgKg: calculateRollingWeightAverage(sortedWeights, entry.date, 7) ?? entry.weightKg,
-    }));
-  }, [sortedWeights]);
+  const chartPoints = useMemo(
+    () => buildWeightTrendSeries(sortedWeights, profile.startWeightKg),
+    [sortedWeights, profile.startWeightKg],
+  );
+  const existingCycleDay = useMemo(
+    () => (data.cycleLogs ?? []).find((c) => c.date === selectedDate),
+    [data.cycleLogs, selectedDate],
+  );
 
   const sortedMeasurements = useMemo(
     () => [...measurementLogs].sort((a, b) => a.date.localeCompare(b.date)),
@@ -188,7 +190,10 @@ export const WeightMeasurementsView: React.FC = () => {
             {[
               { label: 'Selected Day', val: existingToday ? `${existingToday.weightKg} kg` : '—' },
               { label: 'Previous Day', val: prevDayEntry ? `${prevDayEntry.weightKg} kg` : '—' },
-              { label: 'Weekly Avg', val: `${weeklyAvg} kg` },
+              {
+                label: trendInfo.method === 'ema' ? 'EMA Trend Weight' : '7d Trend Weight',
+                val: `${emaTrendWeight} kg`,
+              },
               { label: '30-Day Avg', val: `${monthlyAvg} kg` },
               {
                 label: 'Overall Change',
@@ -216,7 +221,7 @@ export const WeightMeasurementsView: React.FC = () => {
                 Log Morning Weight
               </h3>
               <p className="text-xs text-[#6B7280] dark:text-[#9CA3AF]">
-                Weigh in after waking and using the bathroom, before eating or drinking. Weekly averages reflect true fat-loss trends far better than single daily shifts.
+                Weigh in after waking and using the bathroom, before eating or drinking. Your smoothed EMA trend weight drives calorie, protein, and timeline math.
               </p>
 
               <div>
@@ -250,6 +255,24 @@ export const WeightMeasurementsView: React.FC = () => {
                 />
               </div>
 
+              {profile.cycleTrackingEnabled && (
+                <label className="flex items-center gap-2 text-xs text-[#525866] dark:text-[#A1A7B3] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(existingCycleDay?.highWaterRetentionExpected)}
+                    onChange={(e) =>
+                      logCycleDay({
+                        date: selectedDate,
+                        phaseNote: e.target.checked ? 'Higher water retention expected' : existingCycleDay?.phaseNote,
+                        highWaterRetentionExpected: e.target.checked,
+                      })
+                    }
+                    className="h-4 w-4 rounded accent-[#2E6F5E]"
+                  />
+                  Cycle / higher water retention expected today
+                </label>
+              )}
+
               {weightFeedback && (
                 <p
                   role={weightFeedback.ok ? 'status' : 'alert'}
@@ -272,13 +295,20 @@ export const WeightMeasurementsView: React.FC = () => {
             </form>
 
             <section className="lg:col-span-8 rounded-3xl border border-[#E6E3DD] dark:border-[#262A34] bg-white dark:bg-[#171A21] shadow-[0_2px_12px_-4px_rgba(24,25,27,0.04)] p-5 space-y-3">
-              <div className="flex items-center justify-between">
-                <h3 className="text-base font-semibold">Weight Trend &amp; 7-Day Average</h3>
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-base font-semibold">Daily Weigh-Ins &amp; EMA Trend Line</h3>
                 <span className="text-xs font-mono text-[#6B7280] dark:text-[#9CA3AF]">
                   Start {profile.startWeightKg} kg → Goal {formatTargetWeightLabel(profile)}
                 </span>
               </div>
-              <WeightTrendChart points={chartPoints} goalMidKg={goalMid} />
+              <WeightTrendChart
+                points={chartPoints}
+                goalMidKg={goalMid}
+                trendMethod={trendInfo.method}
+              />
+              <p className="text-[11px] text-[#6B7280] dark:text-[#9CA3AF]">
+                Daily swings of 1–2 kg from water, salt, and the menstrual cycle are normal—watch the smoothed trend line rather than any single morning number.
+              </p>
             </section>
           </div>
 

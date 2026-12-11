@@ -17,7 +17,8 @@ import {
 import { ProgressRing } from '../components/Charts';
 import { getScheduledDayPlan, useApp } from '../context/AppContext';
 import {
-  calculateRollingWeightAverage,
+  addDaysISO,
+  calculateEmaTrendWeight,
   formatTargetWeightLabel,
   getStepTargetForDate,
   round1,
@@ -32,6 +33,7 @@ export const DashboardView: React.FC = () => {
   const {
     data,
     selectedDate,
+    todayIso,
     setActiveSection,
     setIsWorkoutActiveScreen,
     addWaterEntry,
@@ -39,6 +41,12 @@ export const DashboardView: React.FC = () => {
     startWorkout,
     openDailyRecap,
     openWeeklyRecap,
+    weeklyCheckIn,
+    acceptWeeklyCheckIn,
+    dismissWeeklyCheckIn,
+    activateMaintenanceWeek,
+    endMaintenanceWeek,
+    phaseInfo,
   } = useApp();
 
   const { profile, foodLogs, waterLogs, workoutSessions, activeWorkoutDraft, activityLogs, weightLogs } =
@@ -60,19 +68,18 @@ export const DashboardView: React.FC = () => {
   const stepPct = Math.min(100, Math.round((stepsToday / stepPhase.activeTarget) * 100));
 
   const sortedWeights = [...weightLogs].sort((a, b) => a.date.localeCompare(b.date));
-  const weightsUpToDate = sortedWeights.filter((w) => w.date <= selectedDate);
-  const latestWeight =
-    weightsUpToDate.length > 0
-      ? weightsUpToDate[weightsUpToDate.length - 1].weightKg
-      : sortedWeights.length > 0
-      ? sortedWeights[sortedWeights.length - 1].weightKg
-      : profile.startWeightKg;
-  const sevenDayAvg = calculateRollingWeightAverage(sortedWeights, selectedDate, 7) ?? latestWeight;
-  const totalLost = round1(profile.startWeightKg - sevenDayAvg);
+  const trendForSelected = calculateEmaTrendWeight(
+    sortedWeights,
+    profile.currentWeightKg || profile.startWeightKg,
+    selectedDate,
+  );
+  const latestWeight = trendForSelected.latestRawWeightKg;
+  const emaTrendWeight = trendForSelected.trendWeightKg;
+  const totalLost = round1(profile.startWeightKg - emaTrendWeight);
   const goalMid = round1((profile.targetWeightMinKg + profile.targetWeightMaxKg) / 2);
-  const remainingKg = round1(Math.max(0, sevenDayAvg - goalMid));
+  const remainingKg = round1(Math.max(0, emaTrendWeight - goalMid));
 
-  const scheduledPlan = getScheduledDayPlan(selectedDate);
+  const scheduledPlan = getScheduledDayPlan(selectedDate, data.scheduleOverrides);
   const completedSessionToday = workoutSessions.find(
     (s) => s.date === selectedDate && s.status === 'completed',
   );
@@ -170,7 +177,8 @@ export const DashboardView: React.FC = () => {
       <section className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div className="space-y-1">
           <div className="text-xs font-medium text-[#6B7280] dark:text-[#9CA3AF]">
-            {formatReadableDate(selectedDate)} · Week {stepPhase.weekNumber}
+            {formatReadableDate(selectedDate)} · Week {phaseInfo.weekNumber}
+            {phaseInfo.isDeloadWeek ? ' · Deload' : ''}
           </div>
           <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#18191B] dark:text-[#F3F4F6]">
             {personalizedGreeting}
@@ -199,6 +207,136 @@ export const DashboardView: React.FC = () => {
           </button>
         </div>
       </section>
+
+      {/* Maintenance Week Indicator / Planned Break Prompt */}
+      {weeklyCheckIn.isMaintenanceWeekActive && (
+        <section
+          aria-label="Maintenance week"
+          className="rounded-2xl border border-[#2E6F5E]/40 bg-[#2E6F5E]/10 dark:bg-[#4BA38B]/15 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+        >
+          <div className="space-y-0.5">
+            <div className="text-xs font-bold uppercase tracking-wider text-[#2E6F5E] dark:text-[#4BA38B]">
+              Maintenance week active
+            </div>
+            <p className="text-xs text-[#525866] dark:text-[#A1A7B3]">
+              Deficit is paused for 7 days at your adaptive TDEE ({profile.calorieTarget} kcal/day) to support recovery and hormones.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={endMaintenanceWeek}
+            className="rounded-xl border border-[#2E6F5E]/40 px-3.5 py-2 text-xs font-semibold text-[#2E6F5E] dark:text-[#4BA38B] hover:bg-white/60 dark:hover:bg-[#171A21] shrink-0 min-h-[40px]"
+          >
+            Resume Deficit
+          </button>
+        </section>
+      )}
+
+      {!weeklyCheckIn.isMaintenanceWeekActive && weeklyCheckIn.shouldOfferMaintenanceWeek && (
+        <section className="rounded-2xl border border-[#C98A55]/40 bg-[#C98A55]/10 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="space-y-0.5">
+            <div className="text-xs font-bold text-[#9A5B25] dark:text-[#F0B984]">
+              Planned Maintenance Week Ready (10 Dieting Weeks Completed)
+            </div>
+            <p className="text-xs text-[#525866] dark:text-[#A1A7B3]">
+              Take 1 week at maintenance calories to ease diet fatigue; your projection automatically adjusts +1 week.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={activateMaintenanceWeek}
+            className="rounded-xl bg-[#2E6F5E] text-white px-4 py-2 text-xs font-semibold hover:bg-[#24594B] shrink-0 min-h-[40px]"
+          >
+            Start Maintenance Week
+          </button>
+        </section>
+      )}
+
+      {/* Calm Low-Intake Support Notice */}
+      {weeklyCheckIn.lowIntakeBelowFloor && weeklyCheckIn.lowIntakeMessage && (
+        <section
+          role="status"
+          className="rounded-2xl border border-amber-300/60 dark:border-amber-700/50 bg-amber-50/70 dark:bg-amber-950/20 p-4 text-xs text-amber-900 dark:text-amber-200"
+        >
+          {weeklyCheckIn.lowIntakeMessage}
+        </section>
+      )}
+
+      {/* Weekly Check-In Card */}
+      {(weeklyCheckIn.isDue || (profile.lastCheckInDate && profile.lastCheckInDate >= addDaysISO(todayIso, -1))) && (
+        <section
+          aria-label="Weekly check-in"
+          className="rounded-3xl border border-[#2E6F5E]/35 dark:border-[#4BA38B]/35 bg-white dark:bg-[#171A21] p-5 space-y-3 shadow-[0_2px_12px_-4px_rgba(24,25,27,0.04)]"
+        >
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <h3 className="text-base font-semibold">Weekly check-in</h3>
+              <p className="text-xs text-[#6B7280] dark:text-[#9CA3AF]">
+                {weeklyCheckIn.reason}
+              </p>
+            </div>
+            <span className="text-xs font-mono font-semibold text-[#2E6F5E] dark:text-[#4BA38B] shrink-0">
+              {weeklyCheckIn.adjustmentKcal > 0
+                ? `+${weeklyCheckIn.adjustmentKcal} kcal suggested`
+                : weeklyCheckIn.adjustmentKcal < 0
+                ? `${weeklyCheckIn.adjustmentKcal} kcal suggested`
+                : 'Hold calories steady'}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+            <div className="rounded-xl bg-[#FAF9F7] dark:bg-[#0F1115] border border-[#E6E3DD] dark:border-[#262A34] p-3">
+              <div className="text-[#6B7280] dark:text-[#9CA3AF]">Trend Weight Change</div>
+              <div className="font-mono font-bold text-sm mt-0.5">
+                {weeklyCheckIn.weeklyDeltaKg >= 0 ? `+${weeklyCheckIn.weeklyDeltaKg}` : weeklyCheckIn.weeklyDeltaKg} kg (
+                {weeklyCheckIn.weeklyLossPct}%/wk)
+              </div>
+            </div>
+            <div className="rounded-xl bg-[#FAF9F7] dark:bg-[#0F1115] border border-[#E6E3DD] dark:border-[#262A34] p-3">
+              <div className="text-[#6B7280] dark:text-[#9CA3AF]">7-Day Avg Intake</div>
+              <div className="font-mono font-bold text-sm mt-0.5">
+                {weeklyCheckIn.avgDailyCalories7d > 0 ? `${weeklyCheckIn.avgDailyCalories7d} kcal` : '—'}
+              </div>
+            </div>
+            <div className="rounded-xl bg-[#FAF9F7] dark:bg-[#0F1115] border border-[#E6E3DD] dark:border-[#262A34] p-3">
+              <div className="text-[#6B7280] dark:text-[#9CA3AF]">7-Day Avg Protein</div>
+              <div className="font-mono font-bold text-sm mt-0.5">
+                {weeklyCheckIn.avgDailyProtein7d > 0 ? `${weeklyCheckIn.avgDailyProtein7d} g` : '—'}
+              </div>
+            </div>
+            <div className="rounded-xl bg-[#2E6F5E]/8 dark:bg-[#4BA38B]/15 border border-[#2E6F5E]/30 p-3">
+              <div className="text-[#2E6F5E] dark:text-[#4BA38B] font-medium">Recommended Target</div>
+              <div className="font-mono font-bold text-sm mt-0.5">
+                {weeklyCheckIn.recommendedCalories} kcal/day
+              </div>
+            </div>
+          </div>
+
+          {weeklyCheckIn.isDue && profile.weeklyCheckInMode === 'ask' && (
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+              <span className="text-[11px] text-[#6B7280] dark:text-[#9CA3AF]">
+                Accepting updates your calorie target and recalculates protein, fat, and carbs automatically.
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={dismissWeeklyCheckIn}
+                  className="rounded-xl border border-[#E6E3DD] dark:border-[#262A34] px-3.5 py-2 text-xs font-semibold hover:bg-[#F5F3EF] dark:hover:bg-[#1F242E] min-h-[40px]"
+                >
+                  Dismiss
+                </button>
+                <button
+                  type="button"
+                  onClick={acceptWeeklyCheckIn}
+                  className="rounded-xl bg-[#2E6F5E] text-white px-4 py-2 text-xs font-semibold hover:bg-[#24594B] min-h-[40px]"
+                >
+                  Accept
+                </button>
+              </div>
+            </div>
+          )}
+        </section>
+      )}
 
       {/* Top Hero Overview: Today's Workout Anchor + Daily Completion */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
@@ -519,7 +657,9 @@ export const DashboardView: React.FC = () => {
             <div>
               <h3 className="text-base font-semibold">Weight &amp; Transformation</h3>
               <p className="text-xs text-[#6B7280] dark:text-[#9CA3AF]">
-                7-day rolling average assesses fat loss without daily noise
+                {trendForSelected.method === 'ema'
+                  ? 'EMA trend weight (α = 0.1) filters daily water swings'
+                  : '7-day rolling fallback trend until 7 weigh-ins logged'}
               </p>
             </div>
             <button
@@ -534,9 +674,11 @@ export const DashboardView: React.FC = () => {
 
           <div className="grid grid-cols-3 gap-3 pt-1">
             <div>
-              <div className="text-xs text-[#6B7280] dark:text-[#9CA3AF]">7-Day Avg</div>
+              <div className="text-xs text-[#6B7280] dark:text-[#9CA3AF]">
+                {trendForSelected.method === 'ema' ? 'Trend Weight' : '7d Trend'}
+              </div>
               <div className="text-xl font-bold font-mono tabular-nums mt-0.5">
-                {sevenDayAvg} kg
+                {emaTrendWeight} kg
               </div>
             </div>
             <div>

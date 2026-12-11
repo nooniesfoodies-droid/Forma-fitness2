@@ -1,9 +1,12 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import {
   buildSnapshotFromProfile,
+  clearGeminiApiKey,
   createFreshDayOneData,
   loadAppDataFromIDB,
+  loadGeminiApiKey,
   saveAppDataToIDB,
+  saveGeminiApiKey,
   type FullAppData,
 } from '../db/idb';
 import type {
@@ -14,18 +17,39 @@ import type {
   FoodLogEntry,
   MealType,
   MeasurementLogEntry,
+  MenstrualCycleLog,
   NavSection,
   ProgressPhotoEntry,
+  RecoveryCheckInLog,
   SavedMealTemplate,
   SessionExerciseLog,
   UserProfile,
   WaterLogEntry,
   WeightLogEntry,
+  WorkoutDayPlan,
   WorkoutSession,
 } from '../types/fitness';
-import { addDaysISO, formatDateISO, getDayOfWeekFromISO } from '../utils/calculations';
-import { getWorkoutPlanForDay } from '../data/workoutProgram';
+import {
+  addDaysISO,
+  calculateComprehensivePlan,
+  calculateEmaTrendWeight,
+  calculateMacroTargets,
+  evaluateWeeklyCheckIn,
+  formatDateISO,
+  getDayOfWeekFromISO,
+  getMondayOfWeekISO,
+  type ComprehensivePlanResult,
+  type WeeklyCheckInEvaluation,
+  type WeightTrendResult,
+} from '../utils/calculations';
+import { resolveScheduledPlanForDay } from '../data/workoutProgram';
 import { findCatalogExerciseById } from '../utils/exerciseLibrary';
+import {
+  applyPhaseToWorkoutPlan,
+  getEffectiveWeightForExercise,
+  getProgrammePhaseInfo,
+  type ProgrammePhaseInfo,
+} from '../utils/programmeEngine';
 
 export type ActiveRecapRequest =
   | { kind: 'daily'; dateIso: string }
@@ -55,8 +79,26 @@ interface AppContextValue {
   openExerciseDetail: (exerciseId: string) => void;
   closeExerciseDetail: () => void;
 
+  // Derived evidence-based intelligence
+  trendWeightInfo: WeightTrendResult;
+  comprehensivePlan: ComprehensivePlanResult;
+  weeklyCheckIn: WeeklyCheckInEvaluation;
+  phaseInfo: ProgrammePhaseInfo;
+  getResolvedWorkoutPlanForDay: (day: DayOfWeek) => WorkoutDayPlan;
+
   // Actions
   updateProfile: (patch: Partial<UserProfile>) => void;
+  acceptWeeklyCheckIn: () => void;
+  dismissWeeklyCheckIn: () => void;
+  activateMaintenanceWeek: () => void;
+  endMaintenanceWeek: () => void;
+  setDayScheduleOverride: (calendarDay: DayOfWeek, templateDay: DayOfWeek) => void;
+  resetScheduleOverrides: () => void;
+  toggleManualDeload: () => void;
+  logRecoveryCheckIn: (entry: RecoveryCheckInLog) => void;
+  logCycleDay: (entry: MenstrualCycleLog) => void;
+  confirmExerciseProgression: (exerciseId: string, approvedWeightKg: number) => void;
+
   addFoodEntry: (entry: Omit<FoodLogEntry, 'id' | 'createdAt'>) => void;
   updateFoodEntry: (id: string, patch: Partial<FoodLogEntry>) => void;
   deleteFoodEntry: (id: string) => void;
@@ -93,6 +135,9 @@ interface AppContextValue {
 
   importFullBackup: (backup: FullAppData) => void;
   resetToFreshDayOne: () => void;
+
+  geminiApiKey: string;
+  updateGeminiApiKey: (nextKey: string) => Promise<void>;
 }
 
 const AppContext = createContext<AppContextValue | null>(null);
@@ -179,6 +224,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [data, setData] = useState<FullAppData | null>(null);
   const [activeRecap, setActiveRecap] = useState<ActiveRecapRequest>(null);
   const [inspectedExerciseId, setInspectedExerciseId] = useState<string | null>(null);
+  const [geminiApiKey, setGeminiApiKeyState] = useState<string>('');
   const [systemPrefersDark, setSystemPrefersDark] = useState<boolean>(() => {
     if (typeof window === 'undefined' || !window.matchMedia) return false;
     return window.matchMedia('(prefers-color-scheme: dark)').matches;
@@ -211,13 +257,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   useEffect(() => {
     let active = true;
-    loadAppDataFromIDB().then((loaded) => {
+    Promise.all([loadAppDataFromIDB(), loadGeminiApiKey()]).then(([loaded, storedKey]) => {
       if (!active) return;
       const hydrated: FullAppData = loaded.activeWorkoutDraft
         ? { ...loaded, activeWorkoutDraft: reconcileActiveDraftElapsed(loaded.activeWorkoutDraft) }
         : loaded;
       latestDataRef.current = hydrated;
       setData(hydrated);
+      setGeminiApiKeyState(storedKey);
       try {
         if (hydrated.activeWorkoutDraft && sessionStorage.getItem(ACTIVE_SCREEN_SS_KEY) === '1') {
           setActiveSection('workout');
@@ -566,23 +613,29 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const startWorkout = useCallback(
     (day: DayOfWeek) => {
       if (!data) return;
-      const plan = getWorkoutPlanForDay(day);
+      const basePlan = resolveScheduledPlanForDay(day, data.scheduleOverrides);
+      const weekKey = getMondayOfWeekISO(selectedDate);
+      const phase = getProgrammePhaseInfo(
+        data.profile.startDate,
+        selectedDate,
+        data.recoveryLogs ?? [],
+        data.manualDeloadWeekKey === weekKey,
+      );
+      const plan = applyPhaseToWorkoutPlan(basePlan, phase);
       if (plan.isRestDay || plan.exercises.length === 0) return;
 
       const sessionExercises: SessionExerciseLog[] = plan.exercises.map((ex) => {
         const swapId = data.exerciseSwaps[ex.id];
         const alt = swapId ? ex.alternatives.find((a) => a.id === swapId) : undefined;
         const prevPerf = getLastExercisePerformance(ex.id);
+        const confirmedDecision = data.confirmedProgressions?.[ex.id];
+        const baseWeight = getEffectiveWeightForExercise(
+          ex,
+          prevPerf,
+          confirmedDecision?.approvedWeightKg,
+          phase.isDeloadWeek,
+        );
         const lastCompleted = prevPerf?.sets.filter((s) => s.completed) ?? [];
-        const allAtMax =
-          lastCompleted.length >= ex.sets &&
-          ex.repUnit === 'reps' &&
-          lastCompleted.every((s) => s.reps >= ex.repMax);
-        const baseWeight =
-          lastCompleted.length > 0
-            ? Math.max(...lastCompleted.map((s) => s.weightKg)) + (allAtMax ? ex.incrementKg : 0)
-            : ex.recommendedWeightKg;
-        const targetRep = allAtMax ? ex.repMin : ex.repMax;
 
         return {
           exerciseId: ex.id,
@@ -594,9 +647,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           replacedWithId: alt?.id,
           sets: Array.from({ length: ex.sets }, (_, i) => ({
             setNumber: i + 1,
-            targetReps: targetRep,
-            reps: allAtMax ? ex.repMin : lastCompleted[i]?.reps ?? ex.repMin,
-            weightKg: Math.round(baseWeight * 10) / 10,
+            targetReps: ex.repMax,
+            reps: lastCompleted[i]?.reps ?? ex.repMin,
+            weightKg: baseWeight,
+            rir: phase.targetRirDefault,
             completed: false,
           })),
         };
@@ -607,6 +661,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         date: selectedDate,
         day,
         workoutTitle: plan.title,
+        weekNumber: phase.weekNumber,
+        phaseLabel: phase.phaseName,
+        isDeload: phase.isDeloadWeek,
         startedAt: new Date().toISOString(),
         elapsedSeconds: 0,
         status: 'in_progress',
@@ -701,16 +758,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           if (!catalogEx) return null;
           const prevPerf = getLastExercisePerformance(catalogEx.id);
           const lastCompleted = prevPerf?.sets.filter((s) => s.completed) ?? [];
-          const allAtMax =
-            lastCompleted.length >= cfg.sets &&
-            catalogEx.repUnit === 'reps' &&
-            lastCompleted.every((s) => s.reps >= cfg.repMax);
+          const confirmedDecision = data.confirmedProgressions?.[catalogEx.id];
           const baseWeight =
-            lastCompleted.length > 0
-              ? Math.max(...lastCompleted.map((s) => s.weightKg)) +
-                (allAtMax ? catalogEx.incrementKg : 0)
+            typeof confirmedDecision?.approvedWeightKg === 'number'
+              ? confirmedDecision.approvedWeightKg
+              : lastCompleted.length > 0
+              ? Math.max(...lastCompleted.map((s) => s.weightKg))
               : catalogEx.recommendedWeightKg;
-          const targetRep = allAtMax ? cfg.repMin : cfg.repMax;
 
           return {
             exerciseId: catalogEx.id,
@@ -721,9 +775,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             skipped: false,
             sets: Array.from({ length: cfg.sets }, (_, i) => ({
               setNumber: i + 1,
-              targetReps: targetRep,
-              reps: allAtMax ? cfg.repMin : lastCompleted[i]?.reps ?? cfg.repMin,
+              targetReps: cfg.repMax,
+              reps: lastCompleted[i]?.reps ?? cfg.repMin,
               weightKg: Math.round(baseWeight * 10) / 10,
+              rir: 2,
               completed: false,
             })),
           } as SessionExerciseLog;
@@ -862,22 +917,47 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           weightKg: Math.round(weightKg * 10) / 10,
           note: note ?? existing?.note,
         };
+        const nextWeights = existing
+          ? prev.weightLogs.map((w) => (w.date === dateIso ? entry : w))
+          : [...prev.weightLogs, entry];
+        const nextTrend = calculateEmaTrendWeight(
+          nextWeights,
+          prev.profile.startWeightKg,
+          todayIso,
+        ).trendWeightKg;
         return {
           ...prev,
-          weightLogs: existing
-            ? prev.weightLogs.map((w) => (w.date === dateIso ? entry : w))
-            : [...prev.weightLogs, entry],
+          weightLogs: nextWeights,
+          profile: {
+            ...prev.profile,
+            currentWeightKg: nextTrend,
+          },
         };
       }, true);
     },
-    [mutateData],
+    [mutateData, todayIso],
   );
 
   const deleteWeightLog = useCallback(
     (id: string) => {
-      mutateData((prev) => ({ ...prev, weightLogs: prev.weightLogs.filter((w) => w.id !== id) }), true);
+      mutateData((prev) => {
+        const nextWeights = prev.weightLogs.filter((w) => w.id !== id);
+        const nextTrend = calculateEmaTrendWeight(
+          nextWeights,
+          prev.profile.startWeightKg,
+          todayIso,
+        ).trendWeightKg;
+        return {
+          ...prev,
+          weightLogs: nextWeights,
+          profile: {
+            ...prev.profile,
+            currentWeightKg: nextTrend,
+          },
+        };
+      }, true);
     },
-    [mutateData],
+    [mutateData, todayIso],
   );
 
   const addMeasurementLog = useCallback(
@@ -925,6 +1005,223 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     [mutateData],
   );
 
+  const acceptWeeklyCheckIn = useCallback(() => {
+    if (!data) return;
+    const evaluation = evaluateWeeklyCheckIn({
+      profile: data.profile,
+      weightLogs: data.weightLogs,
+      foodLogs: data.foodLogs,
+      todayIso,
+    });
+    const nextMacros = calculateMacroTargets({
+      calories: evaluation.recommendedCalories,
+      trendWeightKg: evaluation.trendWeightKg,
+      targetWeightKg: data.profile.targetWeightKg,
+      proteinPerKgGoal: data.profile.proteinPerKgGoal,
+    });
+    const nextFibre = Math.max(
+      data.profile.sex === 'female' ? 25 : 30,
+      Math.round((evaluation.recommendedCalories / 1000) * 14),
+    );
+    const appliedRecord = {
+      ...evaluation.checkInRecord,
+      status: 'accepted' as const,
+    };
+
+    mutateData((prev) => {
+      const nextProfile: UserProfile = {
+        ...prev.profile,
+        currentWeightKg: evaluation.trendWeightKg,
+        calorieTarget: evaluation.recommendedCalories,
+        proteinTargetG: nextMacros.proteinG,
+        carbsTargetG: nextMacros.carbsG,
+        fatTargetG: nextMacros.fatG,
+        fibreTargetG: nextFibre,
+        lastCheckInDate: todayIso,
+        lastAdaptiveTdeeKcal: evaluation.checkInRecord.adaptiveTdeeKcal,
+        lastAdaptiveTdeeUpdatedDate: todayIso,
+        dietingWeeksCompleted: evaluation.isMaintenanceWeekActive
+          ? prev.profile.dietingWeeksCompleted
+          : (prev.profile.dietingWeeksCompleted || 0) + 1,
+        dismissedCheckInWeekKey: evaluation.weekKey,
+      };
+      const snap = buildSnapshotFromProfile(nextProfile, todayIso);
+      const filteredHist = prev.targetHistory.filter((h) => h.effectiveDate !== todayIso);
+      const prevCheckIns = (prev.weeklyCheckIns ?? []).filter((c) => c.weekKey !== evaluation.weekKey);
+      return {
+        ...prev,
+        profile: nextProfile,
+        weeklyCheckIns: [appliedRecord, ...prevCheckIns],
+        targetHistory: [...filteredHist, snap].sort((a, b) =>
+          a.effectiveDate.localeCompare(b.effectiveDate),
+        ),
+      };
+    }, true);
+  }, [data, mutateData, todayIso]);
+
+  const dismissWeeklyCheckIn = useCallback(() => {
+    const weekKey = getMondayOfWeekISO(todayIso);
+    mutateData(
+      (prev) => ({
+        ...prev,
+        profile: {
+          ...prev.profile,
+          dismissedCheckInWeekKey: weekKey,
+        },
+      }),
+      true,
+    );
+  }, [mutateData, todayIso]);
+
+  const activateMaintenanceWeek = useCallback(() => {
+    if (!data) return;
+    const weekKey = getMondayOfWeekISO(todayIso);
+    const planNow = calculateComprehensivePlan(
+      { ...data.profile, plannedMaintenanceWeeksEnabled: true, activeMaintenanceWeekStart: todayIso },
+      todayIso,
+      { weightLogs: data.weightLogs, foodLogs: data.foodLogs },
+    );
+    const maintenanceCals = planNow.adaptiveTdee.blendedTdee;
+    const nextMacros = calculateMacroTargets({
+      calories: maintenanceCals,
+      trendWeightKg: planNow.effectiveWeightKg,
+      targetWeightKg: data.profile.targetWeightKg,
+      proteinPerKgGoal: data.profile.proteinPerKgGoal,
+    });
+    mutateData((prev) => {
+      const nextProfile: UserProfile = {
+        ...prev.profile,
+        plannedMaintenanceWeeksEnabled: true,
+        activeMaintenanceWeekStart: todayIso,
+        calorieTarget: maintenanceCals,
+        proteinTargetG: nextMacros.proteinG,
+        carbsTargetG: nextMacros.carbsG,
+        fatTargetG: nextMacros.fatG,
+        dismissedCheckInWeekKey: weekKey,
+      };
+      const snap = buildSnapshotFromProfile(nextProfile, todayIso);
+      const filteredHist = prev.targetHistory.filter((h) => h.effectiveDate !== todayIso);
+      return {
+        ...prev,
+        profile: nextProfile,
+        targetHistory: [...filteredHist, snap].sort((a, b) =>
+          a.effectiveDate.localeCompare(b.effectiveDate),
+        ),
+      };
+    }, true);
+  }, [data, mutateData, todayIso]);
+
+  const endMaintenanceWeek = useCallback(() => {
+    if (!data) return;
+    const resumedPlan = calculateComprehensivePlan(
+      { ...data.profile, activeMaintenanceWeekStart: null },
+      todayIso,
+      { weightLogs: data.weightLogs, foodLogs: data.foodLogs },
+    );
+    mutateData((prev) => {
+      const nextProfile: UserProfile = {
+        ...prev.profile,
+        activeMaintenanceWeekStart: null,
+        calorieTarget: resumedPlan.recommendedCalories,
+        proteinTargetG: resumedPlan.macros.proteinG,
+        carbsTargetG: resumedPlan.macros.carbsG,
+        fatTargetG: resumedPlan.macros.fatG,
+        fibreTargetG: resumedPlan.recommendedFibreG,
+      };
+      const snap = buildSnapshotFromProfile(nextProfile, todayIso);
+      const filteredHist = prev.targetHistory.filter((h) => h.effectiveDate !== todayIso);
+      return {
+        ...prev,
+        profile: nextProfile,
+        targetHistory: [...filteredHist, snap].sort((a, b) =>
+          a.effectiveDate.localeCompare(b.effectiveDate),
+        ),
+      };
+    }, true);
+  }, [data, mutateData, todayIso]);
+
+  const setDayScheduleOverride = useCallback(
+    (calendarDay: DayOfWeek, templateDay: DayOfWeek) => {
+      mutateData((prev) => {
+        const nextOverrides = { ...(prev.scheduleOverrides ?? {}) };
+        if (calendarDay === templateDay) {
+          delete nextOverrides[calendarDay];
+        } else {
+          nextOverrides[calendarDay] = templateDay;
+        }
+        return { ...prev, scheduleOverrides: nextOverrides };
+      }, true);
+    },
+    [mutateData],
+  );
+
+  const resetScheduleOverrides = useCallback(() => {
+    mutateData((prev) => ({ ...prev, scheduleOverrides: {} }), true);
+  }, [mutateData]);
+
+  const toggleManualDeload = useCallback(() => {
+    const weekKey = getMondayOfWeekISO(selectedDate);
+    mutateData(
+      (prev) => ({
+        ...prev,
+        manualDeloadWeekKey: prev.manualDeloadWeekKey === weekKey ? null : weekKey,
+      }),
+      true,
+    );
+  }, [mutateData, selectedDate]);
+
+  const logRecoveryCheckIn = useCallback(
+    (entry: RecoveryCheckInLog) => {
+      mutateData(
+        (prev) => ({
+          ...prev,
+          recoveryLogs: [
+            entry,
+            ...(prev.recoveryLogs ?? []).filter((r) => r.date !== entry.date),
+          ].sort((a, b) => b.date.localeCompare(a.date)),
+        }),
+        true,
+      );
+    },
+    [mutateData],
+  );
+
+  const logCycleDay = useCallback(
+    (entry: MenstrualCycleLog) => {
+      mutateData(
+        (prev) => ({
+          ...prev,
+          cycleLogs: [
+            entry,
+            ...(prev.cycleLogs ?? []).filter((c) => c.date !== entry.date),
+          ].sort((a, b) => b.date.localeCompare(a.date)),
+        }),
+        true,
+      );
+    },
+    [mutateData],
+  );
+
+  const confirmExerciseProgression = useCallback(
+    (exerciseId: string, approvedWeightKg: number) => {
+      mutateData(
+        (prev) => ({
+          ...prev,
+          confirmedProgressions: {
+            ...(prev.confirmedProgressions ?? {}),
+            [exerciseId]: {
+              exerciseId,
+              date: todayIso,
+              approvedWeightKg: Math.round(approvedWeightKg * 10) / 10,
+            },
+          },
+        }),
+        true,
+      );
+    },
+    [mutateData, todayIso],
+  );
+
   const importFullBackup = useCallback(
     (backup: FullAppData) => {
       latestDataRef.current = backup;
@@ -935,6 +1232,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     [setIsWorkoutActiveScreen],
   );
 
+  const updateGeminiApiKey = useCallback(async (nextKey: string) => {
+    const saved = await saveGeminiApiKey(nextKey);
+    setGeminiApiKeyState(saved);
+  }, []);
+
   const resetToFreshDayOne = useCallback(() => {
     setData((prev) => {
       const fresh = createFreshDayOneData(prev?.profile);
@@ -942,8 +1244,27 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       void saveAppDataToIDB(fresh);
       return fresh;
     });
+    setGeminiApiKeyState('');
+    void clearGeminiApiKey();
     setIsWorkoutActiveScreen(false);
   }, [setIsWorkoutActiveScreen]);
+
+  // Auto-apply weekly check-in when mode is 'auto'
+  const autoCheckInAppliedRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!isReady || !data) return;
+    if (data.profile.weeklyCheckInMode !== 'auto') return;
+    const evaluation = evaluateWeeklyCheckIn({
+      profile: data.profile,
+      weightLogs: data.weightLogs,
+      foodLogs: data.foodLogs,
+      todayIso,
+    });
+    if (evaluation.isDue && autoCheckInAppliedRef.current !== evaluation.weekKey) {
+      autoCheckInAppliedRef.current = evaluation.weekKey;
+      acceptWeeklyCheckIn();
+    }
+  }, [isReady, data, todayIso, acceptWeeklyCheckIn]);
 
   if (!isReady || !data) {
     return (
@@ -952,6 +1273,33 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       </div>
     );
   }
+
+  const trendWeightInfo = calculateEmaTrendWeight(
+    data.weightLogs,
+    data.profile.currentWeightKg || data.profile.startWeightKg,
+    todayIso,
+  );
+  const comprehensivePlan = calculateComprehensivePlan(data.profile, todayIso, {
+    weightLogs: data.weightLogs,
+    foodLogs: data.foodLogs,
+  });
+  const weeklyCheckIn = evaluateWeeklyCheckIn({
+    profile: data.profile,
+    weightLogs: data.weightLogs,
+    foodLogs: data.foodLogs,
+    todayIso,
+  });
+  const activeWeekKey = getMondayOfWeekISO(selectedDate);
+  const phaseInfo = getProgrammePhaseInfo(
+    data.profile.startDate,
+    selectedDate,
+    data.recoveryLogs ?? [],
+    data.manualDeloadWeekKey === activeWeekKey,
+  );
+  const getResolvedWorkoutPlanForDay = (day: DayOfWeek): WorkoutDayPlan => {
+    const base = resolveScheduledPlanForDay(day, data.scheduleOverrides);
+    return applyPhaseToWorkoutPlan(base, phaseInfo);
+  };
 
   return (
     <AppContext.Provider
@@ -973,7 +1321,22 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         inspectedExerciseId,
         openExerciseDetail,
         closeExerciseDetail,
+        trendWeightInfo,
+        comprehensivePlan,
+        weeklyCheckIn,
+        phaseInfo,
+        getResolvedWorkoutPlanForDay,
         updateProfile,
+        acceptWeeklyCheckIn,
+        dismissWeeklyCheckIn,
+        activateMaintenanceWeek,
+        endMaintenanceWeek,
+        setDayScheduleOverride,
+        resetScheduleOverrides,
+        toggleManualDeload,
+        logRecoveryCheckIn,
+        logCycleDay,
+        confirmExerciseProgression,
         addFoodEntry,
         updateFoodEntry,
         deleteFoodEntry,
@@ -1003,6 +1366,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         deleteProgressPhoto,
         importFullBackup,
         resetToFreshDayOne,
+        geminiApiKey,
+        updateGeminiApiKey,
       }}
     >
       {children}
@@ -1016,6 +1381,9 @@ export function useApp(): AppContextValue {
   return ctx;
 }
 
-export function getScheduledDayPlan(dateIso: string) {
-  return getWorkoutPlanForDay(getDayOfWeekFromISO(dateIso));
+export function getScheduledDayPlan(
+  dateIso: string,
+  scheduleOverrides?: Partial<Record<DayOfWeek, DayOfWeek>>,
+) {
+  return resolveScheduledPlanForDay(getDayOfWeekFromISO(dateIso), scheduleOverrides);
 }

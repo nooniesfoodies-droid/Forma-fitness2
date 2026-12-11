@@ -10,7 +10,7 @@ import {
 } from './mealScan';
 import { searchOpenFoodFacts } from './openFoodFacts';
 
-const MEAL_SCAN_MODEL = 'gemini-2.5-flash';
+const MEAL_SCAN_MODEL = 'gemini-3.5-flash-lite';
 
 const MEAL_SCAN_SYSTEM_INSTRUCTION = `You identify foods and realistic portion sizes from meal photos for a fitness nutrition tracker.
 Rules:

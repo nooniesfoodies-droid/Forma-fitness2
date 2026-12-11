@@ -335,10 +335,10 @@ export const NutritionView: React.FC = () => {
       </div>
 
       {/* Daily Summary Strip (Always visible) */}
-      <section className="rounded-2xl border border-[#E6E3DD] dark:border-[#262A34] bg-white dark:bg-[#171A21] p-5 space-y-3">
+      <section className="rounded-3xl border border-[#E6E3DD] dark:border-[#262A34] bg-white dark:bg-[#171A21] shadow-[0_2px_12px_-4px_rgba(24,25,27,0.04)] p-5 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#6B7280] dark:text-[#9CA3AF]">
           <span>
-            Daily target ({profile.calorieTarget} kcal) is an editable initial estimate, not a medically verified requirement.
+            Daily target ({profile.calorieTarget} kcal · Fibre guidance {profile.fibreTargetG} g) is an editable estimate, not a medically verified requirement.
           </span>
           <button
             type="button"
@@ -411,7 +411,7 @@ export const NutritionView: React.FC = () => {
             return (
               <section
                 key={mealType}
-                className="rounded-2xl border border-[#E6E3DD] dark:border-[#262A34] bg-white dark:bg-[#171A21] overflow-hidden"
+                className="rounded-3xl border border-[#E6E3DD] dark:border-[#262A34] bg-white dark:bg-[#171A21] shadow-[0_2px_12px_-4px_rgba(24,25,27,0.04)] overflow-hidden"
               >
                 <div className="px-5 py-3.5 border-b border-[#E6E3DD] dark:border-[#262A34] flex items-center justify-between gap-3">
                   <div>
@@ -527,7 +527,7 @@ export const NutritionView: React.FC = () => {
       {tab === 'add' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
           {/* Left Source Picker */}
-          <div className="lg:col-span-7 rounded-2xl border border-[#E6E3DD] dark:border-[#262A34] bg-white dark:bg-[#171A21] p-5 space-y-4">
+          <div className="lg:col-span-7 rounded-3xl border border-[#E6E3DD] dark:border-[#262A34] bg-white dark:bg-[#171A21] shadow-[0_2px_12px_-4px_rgba(24,25,27,0.04)] p-5 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="inline-flex rounded-xl bg-[#EFECE6] dark:bg-[#0F1115] p-1">
                 {(
@@ -718,7 +718,7 @@ export const NutritionView: React.FC = () => {
           {/* Right Review & Save Form */}
           <form
             onSubmit={(e) => handleSaveFoodDraft(e, false)}
-            className="lg:col-span-5 rounded-2xl border border-[#E6E3DD] dark:border-[#262A34] bg-white dark:bg-[#171A21] p-5 space-y-4"
+            className="lg:col-span-5 rounded-3xl border border-[#E6E3DD] dark:border-[#262A34] bg-white dark:bg-[#171A21] shadow-[0_2px_12px_-4px_rgba(24,25,27,0.04)] p-5 space-y-4"
           >
             <div className="flex items-center justify-between">
               <h3 className="text-base font-semibold">Review &amp; Save Entry</h3>
@@ -914,7 +914,7 @@ export const NutritionView: React.FC = () => {
 
       {/* TAB 3: SAVED & FAVOURITES */}
       {tab === 'favourites' && (
-        <section className="rounded-2xl border border-[#E6E3DD] dark:border-[#262A34] bg-white dark:bg-[#171A21] divide-y divide-[#E6E3DD] dark:divide-[#262A34]">
+        <section className="rounded-3xl border border-[#E6E3DD] dark:border-[#262A34] bg-white dark:bg-[#171A21] shadow-[0_2px_12px_-4px_rgba(24,25,27,0.04)] divide-y divide-[#E6E3DD] dark:divide-[#262A34]">
           {savedMeals.length === 0 ? (
             <p className="p-6 text-sm text-[#6B7280] dark:text-[#9CA3AF]">
               No saved meals yet. Bookmark any logged meal to reuse it with one tap.
@@ -985,7 +985,7 @@ export const NutritionView: React.FC = () => {
 
       {/* TAB 4: MEAL HISTORY */}
       {tab === 'history' && (
-        <section className="rounded-2xl border border-[#E6E3DD] dark:border-[#262A34] bg-white dark:bg-[#171A21] divide-y divide-[#E6E3DD] dark:divide-[#262A34]">
+        <section className="rounded-3xl border border-[#E6E3DD] dark:border-[#262A34] bg-white dark:bg-[#171A21] shadow-[0_2px_12px_-4px_rgba(24,25,27,0.04)] divide-y divide-[#E6E3DD] dark:divide-[#262A34]">
           {recentUniqueMeals.length === 0 ? (
             <p className="p-6 text-sm text-[#6B7280] dark:text-[#9CA3AF]">
               Your recent foods will appear here for quick re-logging.

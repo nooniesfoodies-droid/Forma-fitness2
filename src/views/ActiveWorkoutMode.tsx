@@ -11,13 +11,18 @@ import {
   Play,
   Plus,
   RefreshCw,
+  ShieldCheck,
   SkipForward,
   Timer,
+  Wind,
   X,
 } from 'lucide-react';
 import { ExerciseIllustration } from '../components/ExerciseIllustration';
 import { useApp } from '../context/AppContext';
-import { findExerciseById } from '../data/workoutProgram';
+import {
+  findCatalogExerciseById,
+  getSameMuscleAlternatives,
+} from '../utils/exerciseLibrary';
 import { getProgressiveOverloadSuggestion } from '../utils/calculations';
 
 function formatClock(totalSeconds: number): string {
@@ -67,6 +72,7 @@ export const ActiveWorkoutMode: React.FC = () => {
     cancelActiveWorkout,
     setIsWorkoutActiveScreen,
     getLastExercisePerformance,
+    openExerciseDetail,
   } = useApp();
 
   const draft = data.activeWorkoutDraft;
@@ -179,7 +185,11 @@ export const ActiveWorkoutMode: React.FC = () => {
   const { session, currentExerciseIdx, currentSetIdx, isPaused, isResting, restRemainingSec } = draft;
   const currentExLog = session.exercises[currentExerciseIdx];
   if (!currentExLog) return null;
-  const baseDef = findExerciseById(currentExLog.exerciseId);
+  const baseCatalog = findCatalogExerciseById(currentExLog.exerciseId);
+  const replacedCatalog = currentExLog.replacedWithId
+    ? findCatalogExerciseById(currentExLog.replacedWithId)
+    : undefined;
+  const activeCatalog = replacedCatalog ?? baseCatalog;
   const currentSet = currentExLog.sets[currentSetIdx];
 
   const totalSets = session.exercises.reduce((sum, e) => sum + (e.skipped ? 0 : e.sets.length), 0);
@@ -199,17 +209,41 @@ export const ActiveWorkoutMode: React.FC = () => {
       .slice(currentExerciseIdx + 1)
       .find((e) => !e.skipped && e.sets.some((s) => !s.completed)) ?? null;
 
-  const activeAlt =
-    currentExLog.replacedWithId && baseDef
-      ? baseDef.alternatives.find((a) => a.id === currentExLog.replacedWithId)
-      : undefined;
+  const replacementChoices = baseCatalog
+    ? getSameMuscleAlternatives(baseCatalog.id)
+    : [];
 
-  const displayInstructions = activeAlt?.instructions ?? baseDef?.instructions ?? [];
-  const displayMistakes = activeAlt?.commonMistakes ?? baseDef?.commonMistakes ?? [];
+  const displayInstructions = activeCatalog?.instructions ?? [];
+  const displayBreathing = activeCatalog?.breathing ?? '';
+  const displayMistakes = activeCatalog?.commonMistakes ?? [];
+  const displaySafety = activeCatalog?.safetyTips ?? [];
 
   const prevPerformance = getLastExercisePerformance(currentExLog.exerciseId);
-  const overload = baseDef
-    ? getProgressiveOverloadSuggestion(baseDef, prevPerformance)
+  const overload = activeCatalog
+    ? getProgressiveOverloadSuggestion(
+        {
+          id: activeCatalog.id,
+          name: activeCatalog.name,
+          category: activeCatalog.category,
+          equipment: activeCatalog.equipment,
+          primaryMuscles: activeCatalog.primaryMuscles,
+          secondaryMuscles: activeCatalog.secondaryMuscles,
+          sets: activeCatalog.sets,
+          repMin: activeCatalog.repMin,
+          repMax: activeCatalog.repMax,
+          repUnit: activeCatalog.repUnit,
+          recommendedWeightKg: activeCatalog.recommendedWeightKg,
+          incrementKg: activeCatalog.incrementKg,
+          restSeconds: currentExLog.restSeconds,
+          poseKey: activeCatalog.poseKey,
+          instructions: activeCatalog.instructions,
+          breathing: activeCatalog.breathing,
+          commonMistakes: activeCatalog.commonMistakes,
+          safetyTips: activeCatalog.safetyTips,
+          alternatives: [],
+        },
+        prevPerformance,
+      )
     : null;
 
   const updateCurrentSetValues = (weightKg: number, reps: number) => {
@@ -325,8 +359,8 @@ export const ActiveWorkoutMode: React.FC = () => {
   };
 
   const handleReplaceWithAlternative = (altId: string | null) => {
-    if (!baseDef) return;
-    const alt = altId ? baseDef.alternatives.find((a) => a.id === altId) : null;
+    if (!baseCatalog) return;
+    const alt = altId ? findCatalogExerciseById(altId) : null;
     updateActiveDraft(
       (prev) => ({
         ...prev,
@@ -336,8 +370,8 @@ export const ActiveWorkoutMode: React.FC = () => {
             idx === prev.currentExerciseIdx
               ? {
                   ...ex,
-                  exerciseName: alt ? alt.name : baseDef.name,
-                  replacedWithId: alt?.id,
+                  exerciseName: alt ? alt.name : baseCatalog.name,
+                  replacedWithId: alt ? alt.id : undefined,
                 }
               : ex,
           ),
@@ -408,7 +442,7 @@ export const ActiveWorkoutMode: React.FC = () => {
             Exercise {currentExerciseIdx + 1} of {session.exercises.length}
           </span>
           <div className="flex items-center gap-2">
-            {baseDef && baseDef.alternatives.length > 0 && (
+            {baseCatalog && replacementChoices.length > 0 && (
               <button
                 type="button"
                 onClick={() => setShowReplaceModal(true)}
@@ -435,17 +469,17 @@ export const ActiveWorkoutMode: React.FC = () => {
             {currentExLog.exerciseName}
           </h2>
           <p className="text-xs text-[#6B7280] dark:text-[#9CA3AF] mt-1">
-            {activeAlt?.equipment ?? baseDef?.equipment} · Rest {currentExLog.restSeconds}s
+            {activeCatalog?.equipment} · Rest {currentExLog.restSeconds}s
           </p>
         </div>
 
         {/* Female Anatomical Illustration */}
-        {baseDef && (
+        {activeCatalog && (
           <ExerciseIllustration
-            exerciseId={activeAlt?.id ?? baseDef.id}
+            exerciseId={activeCatalog.id}
             exerciseName={currentExLog.exerciseName}
-            primaryMuscles={baseDef.primaryMuscles}
-            secondaryMuscles={baseDef.secondaryMuscles}
+            primaryMuscles={activeCatalog.primaryMuscles}
+            secondaryMuscles={activeCatalog.secondaryMuscles}
             compact
           />
         )}
@@ -533,14 +567,14 @@ export const ActiveWorkoutMode: React.FC = () => {
 
         {/* Current Set Weight & Reps Recorder (One-Handed Large Controls) */}
         {!isResting && currentSet && !allFinished && (
-          <section className="rounded-2xl border border-[#E6E3DD] dark:border-[#262A34] bg-white dark:bg-[#171A21] p-4 sm:p-5 space-y-4">
+          <section className="rounded-3xl border border-[#E6E3DD] dark:border-[#262A34] bg-white dark:bg-[#171A21] shadow-[0_2px_12px_-4px_rgba(24,25,27,0.04)] p-4 sm:p-5 space-y-4">
             <div className="flex items-center justify-between">
               <div>
                 <h3 className="text-base font-bold">
                   Set {currentSet.setNumber} of {currentExLog.sets.length}
                 </h3>
                 <p className="text-xs text-[#6B7280] dark:text-[#9CA3AF]">
-                  Target: {baseDef?.repMin}–{baseDef?.repMax} {currentExLog.repUnit}
+                  Target: {activeCatalog?.repMin}–{activeCatalog?.repMax} {currentExLog.repUnit}
                 </p>
               </div>
               <div className="flex items-center gap-1.5">
@@ -581,7 +615,7 @@ export const ActiveWorkoutMode: React.FC = () => {
                     aria-label="Decrease weight"
                     onClick={() =>
                       updateCurrentSetValues(
-                        currentSet.weightKg - (baseDef?.incrementKg || 1),
+                        currentSet.weightKg - (activeCatalog?.incrementKg || 1),
                         currentSet.reps,
                       )
                     }
@@ -620,7 +654,7 @@ export const ActiveWorkoutMode: React.FC = () => {
                     aria-label="Increase weight"
                     onClick={() =>
                       updateCurrentSetValues(
-                        currentSet.weightKg + (baseDef?.incrementKg || 1),
+                        currentSet.weightKg + (activeCatalog?.incrementKg || 1),
                         currentSet.reps,
                       )
                     }
@@ -696,7 +730,7 @@ export const ActiveWorkoutMode: React.FC = () => {
         )}
 
         {/* Collapsible Form Instructions & Common Mistakes */}
-        <section className="rounded-2xl border border-[#E6E3DD] dark:border-[#262A34] bg-white dark:bg-[#171A21] overflow-hidden">
+        <section className="rounded-3xl border border-[#E6E3DD] dark:border-[#262A34] bg-white dark:bg-[#171A21] shadow-[0_2px_12px_-4px_rgba(24,25,27,0.04)] overflow-hidden">
           <button
             type="button"
             aria-expanded={showInstructions}
@@ -722,6 +756,15 @@ export const ActiveWorkoutMode: React.FC = () => {
                   ))}
                 </ol>
               </div>
+              {displayBreathing && (
+                <div className="rounded-xl bg-[#FAF9F7] dark:bg-[#0F1115] border border-[#E6E3DD] dark:border-[#262A34] p-2.5">
+                  <h4 className="font-semibold text-[#2E6F5E] dark:text-[#4BA38B] flex items-center gap-1.5 mb-0.5">
+                    <Wind className="w-3.5 h-3.5" />
+                    Breathing Technique
+                  </h4>
+                  <p className="text-[#525866] dark:text-[#A1A7B3]">{displayBreathing}</p>
+                </div>
+              )}
               {displayMistakes.length > 0 && (
                 <div>
                   <h4 className="font-semibold text-[#9A5B25] dark:text-[#F0B984] mb-1">
@@ -730,6 +773,19 @@ export const ActiveWorkoutMode: React.FC = () => {
                   <ul className="list-disc list-inside space-y-1 text-[#525866] dark:text-[#A1A7B3]">
                     {displayMistakes.map((m, idx) => (
                       <li key={idx}>{m}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              {displaySafety.length > 0 && (
+                <div>
+                  <h4 className="font-semibold flex items-center gap-1.5 mb-1">
+                    <ShieldCheck className="w-3.5 h-3.5 text-[#2E6F5E] dark:text-[#4BA38B]" />
+                    Safety &amp; Form Tips
+                  </h4>
+                  <ul className="list-disc list-inside space-y-1 text-[#525866] dark:text-[#A1A7B3]">
+                    {displaySafety.map((tip, idx) => (
+                      <li key={idx}>{tip}</li>
                     ))}
                   </ul>
                 </div>
@@ -800,17 +856,17 @@ export const ActiveWorkoutMode: React.FC = () => {
         </div>
       </div>
 
-      {/* Replace Exercise Modal */}
-      {showReplaceModal && baseDef && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-end sm:items-center justify-center p-4">
+      {/* Replace Exercise Modal with Thumbnail Previews */}
+      {showReplaceModal && baseCatalog && (
+        <div className="fixed inset-0 z-50 bg-[#0B0D10]/85 flex items-end sm:items-center justify-center p-4">
           <div
             role="dialog"
             aria-modal="true"
             aria-label="Replace exercise"
-            className="w-full max-w-md rounded-2xl bg-white dark:bg-[#171A21] border border-[#E6E3DD] dark:border-[#262A34] p-5 space-y-4"
+            className="w-full max-w-lg max-h-[85vh] overflow-y-auto rounded-2xl bg-white dark:bg-[#171A21] border border-[#E6E3DD] dark:border-[#262A34] p-5 space-y-4"
           >
             <div className="flex items-center justify-between">
-              <h3 className="text-base font-semibold">Replace Exercise (Equipment-Matched)</h3>
+              <h3 className="text-base font-semibold">Replace Exercise (Same-Muscle Options)</h3>
               <button
                 type="button"
                 aria-label="Close replace dialog"
@@ -820,25 +876,61 @@ export const ActiveWorkoutMode: React.FC = () => {
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="space-y-2">
-              <button
-                type="button"
-                onClick={() => handleReplaceWithAlternative(null)}
-                className="w-full text-left rounded-xl border border-[#E6E3DD] dark:border-[#262A34] p-3.5 hover:bg-[#FAF9F7] dark:hover:bg-[#1F242E]"
-              >
-                <div className="text-sm font-semibold">{baseDef.name} (Primary)</div>
-                <div className="text-xs text-[#6B7280] dark:text-[#9CA3AF]">{baseDef.equipment}</div>
-              </button>
-              {baseDef.alternatives.map((alt) => (
+            <div className="space-y-2.5">
+              <div className="rounded-xl border border-[#E6E3DD] dark:border-[#262A34] p-2.5 flex items-center gap-3 hover:bg-[#FAF9F7] dark:hover:bg-[#1F242E]">
+                <div className="w-20 shrink-0">
+                  <ExerciseIllustration
+                    exerciseId={baseCatalog.id}
+                    exerciseName={baseCatalog.name}
+                    primaryMuscles={baseCatalog.primaryMuscles}
+                    secondaryMuscles={baseCatalog.secondaryMuscles}
+                    thumbnail
+                    onOpenDetail={(id) => {
+                      setShowReplaceModal(false);
+                      openExerciseDetail(id);
+                    }}
+                  />
+                </div>
                 <button
-                  key={alt.id}
                   type="button"
-                  onClick={() => handleReplaceWithAlternative(alt.id)}
-                  className="w-full text-left rounded-xl border border-[#E6E3DD] dark:border-[#262A34] p-3.5 hover:bg-[#FAF9F7] dark:hover:bg-[#1F242E]"
+                  onClick={() => handleReplaceWithAlternative(null)}
+                  className="flex-1 text-left min-w-0"
                 >
-                  <div className="text-sm font-semibold">{alt.name}</div>
-                  <div className="text-xs text-[#6B7280] dark:text-[#9CA3AF]">{alt.equipment}</div>
+                  <div className="text-sm font-semibold">{baseCatalog.name} (Primary)</div>
+                  <div className="text-xs text-[#6B7280] dark:text-[#9CA3AF] truncate">
+                    {baseCatalog.equipment}
+                  </div>
                 </button>
+              </div>
+              {replacementChoices.map((alt) => (
+                <div
+                  key={alt.id}
+                  className="rounded-xl border border-[#E6E3DD] dark:border-[#262A34] p-2.5 flex items-center gap-3 hover:bg-[#FAF9F7] dark:hover:bg-[#1F242E]"
+                >
+                  <div className="w-20 shrink-0">
+                    <ExerciseIllustration
+                      exerciseId={alt.id}
+                      exerciseName={alt.name}
+                      primaryMuscles={alt.primaryMuscles}
+                      secondaryMuscles={alt.secondaryMuscles}
+                      thumbnail
+                      onOpenDetail={(id) => {
+                        setShowReplaceModal(false);
+                        openExerciseDetail(id);
+                      }}
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleReplaceWithAlternative(alt.id)}
+                    className="flex-1 text-left min-w-0"
+                  >
+                    <div className="text-sm font-semibold">{alt.name}</div>
+                    <div className="text-xs text-[#6B7280] dark:text-[#9CA3AF] truncate">
+                      {alt.equipment}
+                    </div>
+                  </button>
+                </div>
               ))}
             </div>
           </div>

@@ -1,6 +1,8 @@
 import React, { useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { ExerciseIllustration } from '../components/ExerciseIllustration';
 import { useApp } from '../context/AppContext';
+import { findCatalogExerciseById } from '../utils/exerciseLibrary';
 import {
   formatDateISO,
   getStepTargetForDate,
@@ -9,7 +11,7 @@ import {
 } from '../utils/calculations';
 
 export const CalendarView: React.FC = () => {
-  const { data, selectedDate, setSelectedDate, todayIso } = useApp();
+  const { data, selectedDate, setSelectedDate, todayIso, openExerciseDetail } = useApp();
   const { profile, foodLogs, waterLogs, workoutSessions, activityLogs, weightLogs } = data;
 
   const [cursorMonth, setCursorMonth] = useState(() => {
@@ -58,7 +60,7 @@ export const CalendarView: React.FC = () => {
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
       {/* Monthly Heatmap Calendar */}
-      <section className="lg:col-span-7 rounded-2xl border border-[#E6E3DD] dark:border-[#262A34] bg-white dark:bg-[#171A21] p-5 space-y-4">
+      <section className="lg:col-span-7 rounded-3xl border border-[#E6E3DD] dark:border-[#262A34] bg-white dark:bg-[#171A21] shadow-[0_2px_12px_-4px_rgba(24,25,27,0.04)] p-5 space-y-4">
         <div className="flex items-center justify-between">
           <h2 className="text-base font-semibold">{monthLabel}</h2>
           <div className="flex items-center gap-1">
@@ -147,7 +149,7 @@ export const CalendarView: React.FC = () => {
       </section>
 
       {/* Selected Day History Detail */}
-      <section className="lg:col-span-5 rounded-2xl border border-[#E6E3DD] dark:border-[#262A34] bg-white dark:bg-[#171A21] p-5 space-y-4">
+      <section className="lg:col-span-5 rounded-3xl border border-[#E6E3DD] dark:border-[#262A34] bg-white dark:bg-[#171A21] shadow-[0_2px_12px_-4px_rgba(24,25,27,0.04)] p-5 space-y-4">
         <div>
           <h3 className="text-base font-semibold">Day Summary · {selectedDate}</h3>
           <p className="text-xs text-[#6B7280] dark:text-[#9CA3AF]">
@@ -189,6 +191,54 @@ export const CalendarView: React.FC = () => {
             </span>
           </div>
         </div>
+
+        {dayWorkout && dayWorkout.exercises.length > 0 && (
+          <div className="pt-2 space-y-2 border-t border-[#E6E3DD] dark:border-[#262A34]">
+            <h4 className="text-xs font-semibold text-[#6B7280] dark:text-[#9CA3AF]">
+              Logged Exercises ({dayWorkout.exercises.filter((e) => !e.skipped).length})
+            </h4>
+            <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
+              {dayWorkout.exercises
+                .filter((e) => !e.skipped)
+                .map((ex, idx) => {
+                  const targetId = ex.replacedWithId ?? ex.exerciseId;
+                  const catalog = findCatalogExerciseById(targetId);
+                  const doneCount = ex.sets.filter((s) => s.completed).length;
+                  const maxWt = ex.sets.reduce((m, s) => Math.max(m, s.weightKg), 0);
+                  return (
+                    <div
+                      key={`${targetId}-${idx}`}
+                      className="flex items-center gap-2.5 rounded-xl border border-[#E6E3DD] dark:border-[#262A34] bg-[#FAF9F7] dark:bg-[#0F1115] p-2"
+                    >
+                      {catalog && (
+                        <div className="w-16 shrink-0">
+                          <ExerciseIllustration
+                            exerciseId={catalog.id}
+                            exerciseName={ex.exerciseName}
+                            primaryMuscles={catalog.primaryMuscles}
+                            secondaryMuscles={catalog.secondaryMuscles}
+                            thumbnail
+                          />
+                        </div>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => openExerciseDetail(targetId)}
+                        className="flex-1 text-left min-w-0"
+                      >
+                        <div className="text-xs font-semibold truncate hover:text-[#2E6F5E] dark:hover:text-[#4BA38B]">
+                          {ex.exerciseName}
+                        </div>
+                        <div className="text-[11px] font-mono text-[#6B7280] dark:text-[#9CA3AF]">
+                          {doneCount}/{ex.sets.length} sets{maxWt > 0 ? ` · top ${maxWt} kg` : ''}
+                        </div>
+                      </button>
+                    </div>
+                  );
+                })}
+            </div>
+          </div>
+        )}
 
         {dayFoods.length > 0 && (
           <div className="pt-2 space-y-1.5">

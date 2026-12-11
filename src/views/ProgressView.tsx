@@ -1,19 +1,22 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Award, CheckCircle2, Dumbbell, Scale, Trash2 } from 'lucide-react';
+import { Award, CheckCircle2, Dumbbell, Maximize2, Scale, Trash2 } from 'lucide-react';
 import { SimpleBarChart, WeightTrendChart } from '../components/Charts';
+import { ExerciseIllustration } from '../components/ExerciseIllustration';
 import { useApp } from '../context/AppContext';
 import { WEEKLY_WORKOUT_SPLIT } from '../data/workoutProgram';
+import { findCatalogExerciseById } from '../utils/exerciseLibrary';
 import {
   addDaysISO,
   calculateRollingWeightAverage,
   calculateTransformationStats,
   daysBetweenISO,
+  formatTargetWeightLabel,
   round1,
   summarizeDailyNutrition,
 } from '../utils/calculations';
 
 const SIX_MONTH_MILESTONES = [
-  { month: 'Month 1', targetKg: '63.0 kg', steps: '4,500–5,500', focus: 'Routine consistency, protein 105g, learning clean compound form' },
+  { month: 'Month 1', targetKg: '63.0 kg', steps: '4,500–5,500', focus: 'Routine consistency, high-protein habits, learning clean compound form' },
   { month: 'Month 2', targetKg: '61.0 kg', steps: '6,000–7,000', focus: 'First upper-body weight progressions & steady deficit' },
   { month: 'Month 3', targetKg: '59.0 kg', steps: '7,000–8,000', focus: 'Mid-point measurement check, core endurance & conditioning' },
   { month: 'Month 4', targetKg: '57.0 kg', steps: '8,000–9,000', focus: 'Cardio interval pace increase & glute/thigh strength retention' },
@@ -22,7 +25,7 @@ const SIX_MONTH_MILESTONES = [
 ];
 
 export const ProgressView: React.FC = () => {
-  const { data, todayIso, selectedDate, upsertWeightLog, deleteWeightLog } = useApp();
+  const { data, todayIso, selectedDate, upsertWeightLog, deleteWeightLog, openExerciseDetail } = useApp();
   const { profile, foodLogs, waterLogs, workoutSessions, activityLogs, weightLogs } = data;
 
   const [weighDate, setWeighDate] = useState(selectedDate);
@@ -180,12 +183,12 @@ export const ProgressView: React.FC = () => {
   return (
     <div className="space-y-6">
       {/* Top 6-Month Transformation Summary */}
-      <section className="rounded-2xl border border-[#E6E3DD] dark:border-[#262A34] bg-white dark:bg-[#171A21] p-5 sm:p-6 space-y-4">
+      <section className="rounded-3xl border border-[#E6E3DD] dark:border-[#262A34] bg-white dark:bg-[#171A21] shadow-[0_2px_12px_-4px_rgba(24,25,27,0.04)] p-5 sm:p-6 space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
             <h2 className="text-xl font-bold">Six-Month Transformation Overview</h2>
             <p className="text-xs text-[#6B7280] dark:text-[#9CA3AF]">
-              Started {profile.startDate} at {profile.startWeightKg} kg · Target {profile.targetWeightMinKg}–{profile.targetWeightMaxKg} kg
+              Started {profile.startDate} at {profile.startWeightKg} kg · Target {formatTargetWeightLabel(profile)}
             </p>
           </div>
           <span className="text-sm font-mono font-semibold text-[#2E6F5E] dark:text-[#4BA38B]">
@@ -229,7 +232,7 @@ export const ProgressView: React.FC = () => {
       </section>
 
       {/* Transparent Consistency Breakdown (with explicit formulas) */}
-      <section className="rounded-2xl border border-[#E6E3DD] dark:border-[#262A34] bg-white dark:bg-[#171A21] p-5 space-y-4">
+      <section className="rounded-3xl border border-[#E6E3DD] dark:border-[#262A34] bg-white dark:bg-[#171A21] shadow-[0_2px_12px_-4px_rgba(24,25,27,0.04)] p-5 space-y-4">
         <div>
           <h3 className="text-base font-semibold">Consistency Metrics</h3>
           <p className="text-xs text-[#6B7280] dark:text-[#9CA3AF]">
@@ -279,7 +282,7 @@ export const ProgressView: React.FC = () => {
       </section>
 
       {/* Daily Weigh-In Tracker + Weight Trend & Weekly Calories */}
-      <section className="rounded-2xl border border-[#E6E3DD] dark:border-[#262A34] bg-white dark:bg-[#171A21] p-5 space-y-5">
+      <section className="rounded-3xl border border-[#E6E3DD] dark:border-[#262A34] bg-white dark:bg-[#171A21] shadow-[0_2px_12px_-4px_rgba(24,25,27,0.04)] p-5 space-y-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
             <h3 className="text-base font-semibold flex items-center gap-2">
@@ -404,7 +407,7 @@ export const ProgressView: React.FC = () => {
         </div>
       </section>
 
-      <section className="rounded-2xl border border-[#E6E3DD] dark:border-[#262A34] bg-white dark:bg-[#171A21] p-5 space-y-3">
+      <section className="rounded-3xl border border-[#E6E3DD] dark:border-[#262A34] bg-white dark:bg-[#171A21] shadow-[0_2px_12px_-4px_rgba(24,25,27,0.04)] p-5 space-y-3">
         <h3 className="text-base font-semibold">Weekly Calories (Last 7 Days)</h3>
         <SimpleBarChart
           data={weeklyCaloriesData}
@@ -415,29 +418,62 @@ export const ProgressView: React.FC = () => {
 
       {/* Strength Progression & Steps */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-        <section className="rounded-2xl border border-[#E6E3DD] dark:border-[#262A34] bg-white dark:bg-[#171A21] p-5 space-y-4">
+        <section className="rounded-3xl border border-[#E6E3DD] dark:border-[#262A34] bg-white dark:bg-[#171A21] shadow-[0_2px_12px_-4px_rgba(24,25,27,0.04)] p-5 space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <h3 className="text-base font-semibold flex items-center gap-2">
               <Dumbbell className="w-4 h-4 text-[#2E6F5E] dark:text-[#4BA38B]" />
               Strength Progression
             </h3>
-            <select
-              aria-label="Select exercise for strength progression chart"
-              value={selectedExId}
-              onChange={(e) => setSelectedExId(e.target.value)}
-              className="rounded-xl border border-[#E6E3DD] dark:border-[#262A34] bg-[#FAF9F7] dark:bg-[#0F1115] px-3 py-1.5 text-xs"
-            >
-              {resistanceExercises.map((ex) => (
-                <option key={ex.id} value={ex.id}>
-                  {ex.name}
-                </option>
-              ))}
-            </select>
+            <div className="flex items-center gap-2">
+              <select
+                aria-label="Select exercise for strength progression chart"
+                value={selectedExId}
+                onChange={(e) => setSelectedExId(e.target.value)}
+                className="rounded-xl border border-[#E6E3DD] dark:border-[#262A34] bg-[#FAF9F7] dark:bg-[#0F1115] px-3 py-1.5 text-xs"
+              >
+                {resistanceExercises.map((ex) => (
+                  <option key={ex.id} value={ex.id}>
+                    {ex.name}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                onClick={() => openExerciseDetail(selectedExId)}
+                className="inline-flex items-center gap-1 rounded-xl border border-[#E6E3DD] dark:border-[#262A34] px-2.5 py-1.5 text-xs font-medium hover:bg-[#FAF9F7] dark:hover:bg-[#0F1115] shrink-0"
+              >
+                <Maximize2 className="w-3.5 h-3.5 text-[#2E6F5E] dark:text-[#4BA38B]" />
+                Guide
+              </button>
+            </div>
           </div>
+          {(() => {
+            const selectedCatalog = findCatalogExerciseById(selectedExId);
+            if (!selectedCatalog) return null;
+            return (
+              <div className="flex items-center gap-3 rounded-xl bg-[#FAF9F7] dark:bg-[#0F1115] border border-[#E6E3DD] dark:border-[#262A34] p-2.5">
+                <div className="w-24 shrink-0">
+                  <ExerciseIllustration
+                    exerciseId={selectedCatalog.id}
+                    exerciseName={selectedCatalog.name}
+                    primaryMuscles={selectedCatalog.primaryMuscles}
+                    secondaryMuscles={selectedCatalog.secondaryMuscles}
+                    thumbnail
+                  />
+                </div>
+                <div className="min-w-0 text-xs">
+                  <div className="font-semibold truncate">{selectedCatalog.name}</div>
+                  <div className="text-[11px] text-[#6B7280] dark:text-[#9CA3AF] truncate">
+                    {selectedCatalog.equipment}
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
           <SimpleBarChart data={exerciseProgressionData} unit="kg" />
         </section>
 
-        <section className="rounded-2xl border border-[#E6E3DD] dark:border-[#262A34] bg-white dark:bg-[#171A21] p-5 space-y-3">
+        <section className="rounded-3xl border border-[#E6E3DD] dark:border-[#262A34] bg-white dark:bg-[#171A21] shadow-[0_2px_12px_-4px_rgba(24,25,27,0.04)] p-5 space-y-3">
           <div className="flex items-center justify-between">
             <h3 className="text-base font-semibold">Weekly Steps &amp; Cardio</h3>
             <span className="text-xs font-mono text-[#6B7280] dark:text-[#9CA3AF]">
@@ -450,7 +486,7 @@ export const ProgressView: React.FC = () => {
 
       {/* Personal Records & 6-Month Roadmap */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        <section className="lg:col-span-5 rounded-2xl border border-[#E6E3DD] dark:border-[#262A34] bg-white dark:bg-[#171A21] p-5 space-y-3">
+        <section className="lg:col-span-5 rounded-3xl border border-[#E6E3DD] dark:border-[#262A34] bg-white dark:bg-[#171A21] shadow-[0_2px_12px_-4px_rgba(24,25,27,0.04)] p-5 space-y-3">
           <h3 className="text-base font-semibold flex items-center gap-2">
             <Award className="w-4 h-4 text-[#C98A55]" />
             Personal Records (PRs)
@@ -459,19 +495,39 @@ export const ProgressView: React.FC = () => {
             <p className="text-xs text-[#6B7280]">Complete workouts to record your personal bests.</p>
           ) : (
             <div className="divide-y divide-[#E6E3DD] dark:divide-[#262A34] max-h-72 overflow-y-auto">
-              {personalRecords.map((pr) => (
-                <div key={pr.exerciseId} className="py-2.5 flex items-center justify-between gap-2 text-xs">
-                  <span className="font-medium truncate">{pr.name}</span>
-                  <span className="font-mono tabular-nums text-[#2E6F5E] dark:text-[#4BA38B] whitespace-nowrap">
-                    {pr.maxWeightKg} kg × {pr.bestReps} ({pr.date.slice(5)})
-                  </span>
-                </div>
-              ))}
+              {personalRecords.map((pr) => {
+                const catalog = findCatalogExerciseById(pr.exerciseId);
+                return (
+                  <div key={pr.exerciseId} className="py-2.5 flex items-center justify-between gap-2.5 text-xs">
+                    {catalog && (
+                      <div className="w-14 shrink-0">
+                        <ExerciseIllustration
+                          exerciseId={catalog.id}
+                          exerciseName={pr.name}
+                          primaryMuscles={catalog.primaryMuscles}
+                          secondaryMuscles={catalog.secondaryMuscles}
+                          thumbnail
+                        />
+                      </div>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => openExerciseDetail(pr.exerciseId)}
+                      className="flex-1 text-left font-medium truncate hover:text-[#2E6F5E] dark:hover:text-[#4BA38B]"
+                    >
+                      {pr.name}
+                    </button>
+                    <span className="font-mono tabular-nums text-[#2E6F5E] dark:text-[#4BA38B] whitespace-nowrap">
+                      {pr.maxWeightKg} kg × {pr.bestReps} ({pr.date.slice(5)})
+                    </span>
+                  </div>
+                );
+              })}
             </div>
           )}
         </section>
 
-        <section className="lg:col-span-7 rounded-2xl border border-[#E6E3DD] dark:border-[#262A34] bg-white dark:bg-[#171A21] p-5 space-y-3">
+        <section className="lg:col-span-7 rounded-3xl border border-[#E6E3DD] dark:border-[#262A34] bg-white dark:bg-[#171A21] shadow-[0_2px_12px_-4px_rgba(24,25,27,0.04)] p-5 space-y-3">
           <h3 className="text-base font-semibold">Six-Month Milestones</h3>
           <div className="divide-y divide-[#E6E3DD] dark:divide-[#262A34]">
             {SIX_MONTH_MILESTONES.map((m, idx) => {

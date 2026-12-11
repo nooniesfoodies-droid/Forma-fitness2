@@ -28,9 +28,14 @@ export const WEEKLY_WORKOUT_SPLIT: WorkoutDayPlan[] = [
           'Hold dumbbells just above shoulder height with elbows angled slightly forward (~30°).',
           'Brace your ribcage down, press smoothly overhead until arms extend without locking joints, then lower over 2–3 seconds.',
         ],
+        breathing: 'Inhale gently at ear level before pushing, brace core, exhale smoothly through the top half of the press.',
         commonMistakes: [
           'Excessive lower-back arching when weights feel heavy — keep ribs stacked over hips.',
           'Flaring elbows straight out to 90°, which crowds the shoulder joint.',
+        ],
+        safetyTips: [
+          'Keep wrists neutral directly above elbows rather than letting hands bend backward.',
+          'Kick dumbbells up safely using your thighs rather than twisting at the lower back.',
         ],
         alternatives: [
           {
@@ -38,11 +43,16 @@ export const WEEKLY_WORKOUT_SPLIT: WorkoutDayPlan[] = [
             name: 'Standing Barbell Overhead Press',
             equipment: 'Barbell with plates',
             poseKey: 'overhead_press',
+            primaryMuscles: ['shoulders'],
+            secondaryMuscles: ['triceps', 'core'],
             instructions: [
-              'Grip the barbell just outside shoulder width with wrists stacked over forearms.',
-              'Squeeze glutes and core tight, press straight overhead moving your chin slightly back, then lock out over mid-foot.',
+              'Grip the barbell just outside shoulder width with wrists stacked vertically over forearms.',
+              'Squeeze glutes and core tight, press straight overhead moving your chin slightly back as the bar clears, then push head softly forward at lockout.',
+              'Lower slowly to upper chest with elbows angled ~30° forward.',
             ],
+            breathing: 'Inhale deeply into belly and brace before pressing overhead; exhale as you clear the sticking point or reset between reps.',
             commonMistakes: ['Leaning back at the lumbar spine instead of bracing glutes.'],
+            safetyTips: ['Avoid locking knees stiffly and wear flat supportive footwear for balanced foot pressure.'],
           },
         ],
       },
@@ -66,9 +76,14 @@ export const WEEKLY_WORKOUT_SPLIT: WorkoutDayPlan[] = [
           'Grip the barbell slightly wider than shoulders and pull it toward your lower ribs / upper navel.',
           'Squeeze your shoulder blades together for 1 second at the top before lowering under control.',
         ],
+        breathing: 'Inhale while hinged at the bottom to brace your trunk; exhale briskly as you drive elbows upward into the row.',
         commonMistakes: [
           'Rounding the upper or lower back to yank the weight up.',
           'Standing too upright and shrugging with the upper traps instead of rowing through the elbows.',
+        ],
+        safetyTips: [
+          'Maintain a neutral neck gaze about 1.5 metres ahead on the floor rather than craning upward.',
+          'Keep the bar close to your legs throughout the pull to protect the lumbar spine.',
         ],
         alternatives: [
           {
@@ -76,10 +91,15 @@ export const WEEKLY_WORKOUT_SPLIT: WorkoutDayPlan[] = [
             name: 'EZ-Bar Underhand Bent Row',
             equipment: 'EZ bar with plates',
             poseKey: 'bent_row',
+            primaryMuscles: ['lats', 'upper_back'],
+            secondaryMuscles: ['biceps', 'core'],
             instructions: [
-              'Hold the EZ bar with an underhand grip on the inner angles, hinge to 45°, and row toward your waist.',
+              'Hold the EZ bar with an underhand (supinated) grip on the inner angles and hinge to a stable 45° torso angle.',
+              'Row elbows tightly past your waist toward your belly button, pause 1 second, and lower with control.',
             ],
+            breathing: 'Inhale at full arm extension; exhale smoothly as the EZ bar reaches your lower abdomen.',
             commonMistakes: ['Jerking the torso upward during the pull.'],
+            safetyTips: ['Keep shoulders depressed away from your ears so lower lats carry the work instead of biceps tendons alone.'],
           },
         ],
       },
@@ -103,9 +123,14 @@ export const WEEKLY_WORKOUT_SPLIT: WorkoutDayPlan[] = [
           'Lower the dumbbells outside your upper chest until elbows reach just below bench level.',
           'Drive dumbbells up and slightly inward until arms are extended.',
         ],
+        breathing: 'Inhale slowly during the 2–3 second lowering phase; exhale smoothly as you drive dumbbells upward.',
         commonMistakes: [
           'Setting the bench too steep (45°+), turning it into another shoulder press.',
           'Bouncing dumbbells off the bottom position.',
+        ],
+        safetyTips: [
+          'Keep upper arms angled ~45° relative to your ribs rather than 90° T-pose to protect anterior shoulder capsules.',
+          'Lower dumbbells to thighs before standing up at the end of the set.',
         ],
         alternatives: [
           {
@@ -113,8 +138,15 @@ export const WEEKLY_WORKOUT_SPLIT: WorkoutDayPlan[] = [
             name: 'Flat Barbell Bench Press',
             equipment: 'Flat bench + Barbell with plates',
             poseKey: 'incline_press',
-            instructions: ['Lie on the flat bench, grip slightly wider than shoulders, lower bar to mid-chest, and press.'],
+            primaryMuscles: ['chest'],
+            secondaryMuscles: ['shoulders', 'triceps'],
+            instructions: [
+              'Lie on the flat bench with feet planted firmly, grip slightly wider than shoulders, and squeeze shoulder blades together.',
+              'Lower the barbell with control to touch your mid-chest / sternum line, pause briefly, and press back over your shoulders.',
+            ],
+            breathing: 'Inhale and hold slight intra-abdominal brace as the bar descends; exhale past the sticking point.',
             commonMistakes: ['Lifting hips off the bench or flaring elbows wide.'],
+            safetyTips: ['Ensure safety pins or controlled manageable loads when training solo without a spotter.'],
           },
         ],
       },
@@ -138,9 +170,14 @@ export const WEEKLY_WORKOUT_SPLIT: WorkoutDayPlan[] = [
           'Sweep arms out in the scapular plane (~20–30° forward) to shoulder height, leading with your elbows.',
           'Pause briefly at shoulder height and lower smoothly over 2 seconds.',
         ],
+        breathing: 'Exhale calmly as you lift arms out to shoulder level; inhale slowly during the controlled lowering phase.',
         commonMistakes: [
           'Swinging the torso with momentum or raising weights too high above shoulder level.',
           'Shrugging traps toward your ears.',
+        ],
+        safetyTips: [
+          'Stop just below or at horizontal shoulder height and avoid turning thumbs aggressively downward.',
+          'Use lighter loads with smooth control — deltoids respond better to tension than body swing.',
         ],
         alternatives: [
           {
@@ -148,8 +185,15 @@ export const WEEKLY_WORKOUT_SPLIT: WorkoutDayPlan[] = [
             name: 'Seated Strict Lateral Raises',
             equipment: 'Dumbbells (2–20 kg) + Flat Bench',
             poseKey: 'lateral_raise',
-            instructions: ['Sit on the edge of the flat bench to eliminate hip momentum and raise in the scapular plane.'],
+            primaryMuscles: ['shoulders'],
+            secondaryMuscles: ['upper_back'],
+            instructions: [
+              'Sit tall on the edge of a flat bench with feet planted hip-width and dumbbells hanging just beside thighs.',
+              'Raise dumbbells outward slightly in front of the body plane to shoulder height without rocking torso backward.',
+            ],
+            breathing: 'Exhale gently as arms elevate to shoulder height; inhale as weights return to sides.',
             commonMistakes: ['Leaning forward excessively and swinging.'],
+            safetyTips: ['Seated position removes leg drive; reduce load if shoulder pinching appears.'],
           },
         ],
       },
@@ -173,9 +217,14 @@ export const WEEKLY_WORKOUT_SPLIT: WorkoutDayPlan[] = [
           'Curl smoothly up toward chest height without letting your elbows swing forward.',
           'Lower all the way down to a full arm extension on every repetition.',
         ],
+        breathing: 'Exhale as you curl the EZ bar upward toward shoulders; inhale as elbows extend slowly back down.',
         commonMistakes: [
           'Cutting the bottom third of the range of motion short.',
           'Rocking the lower back backward to start the curl.',
+        ],
+        safetyTips: [
+          'Keep wrists straight — avoid curling fingers inward toward the forearm.',
+          'Squeeze glutes lightly while standing so the lower back stays quiet.',
         ],
         alternatives: [
           {
@@ -183,8 +232,15 @@ export const WEEKLY_WORKOUT_SPLIT: WorkoutDayPlan[] = [
             name: 'Alternating Dumbbell Bicep Curls',
             equipment: 'Dumbbells (2–20 kg)',
             poseKey: 'bicep_curl',
-            instructions: ['Curl one dumbbell at a time, rotating palm upward as you lift while keeping upper arm still.'],
+            primaryMuscles: ['biceps'],
+            secondaryMuscles: ['forearms'],
+            instructions: [
+              'Stand tall with dumbbells at your sides and palms facing inward.',
+              'Curl one dumbbell at a time, supinating (turning palm upward) smoothly as forearm rises while keeping elbow pinned.',
+            ],
+            breathing: 'Exhale during each upward curl; inhale calmly while lowering to full extension.',
             commonMistakes: ['Swinging shoulders to lift too heavy a dumbbell.'],
+            safetyTips: ['Alternate smoothly without twisting your spine from side to side.'],
           },
         ],
       },
@@ -208,9 +264,14 @@ export const WEEKLY_WORKOUT_SPLIT: WorkoutDayPlan[] = [
           'Keep your upper arms pointing nearly straight up and lower the weight behind your head until you feel a deep tricep stretch.',
           'Extend elbows smoothly back overhead without flaring arms out wide.',
         ],
+        breathing: 'Inhale gently as the dumbbell lowers behind your head; exhale smoothly while pressing back to top lockout.',
         commonMistakes: [
           'Letting elbows drift far outward as fatigue builds.',
           'Arching the lower back instead of bracing the abs.',
+        ],
+        safetyTips: [
+          'Make sure the dumbbell plate collars are tight before positioning overhead.',
+          'Stop the stretch smoothly if any sharp elbow tendon pull occurs; warm up with light reps first.',
         ],
         alternatives: [
           {
@@ -218,8 +279,15 @@ export const WEEKLY_WORKOUT_SPLIT: WorkoutDayPlan[] = [
             name: 'Flat Bench EZ-Bar Skullcrushers',
             equipment: 'EZ bar with plates + Flat Bench',
             poseKey: 'tricep_extension',
-            instructions: ['Lie on the flat bench, hinge elbows to lower EZ bar slightly behind forehead, and extend.'],
+            primaryMuscles: ['triceps'],
+            secondaryMuscles: ['forearms', 'shoulders'],
+            instructions: [
+              'Lie back on a flat bench holding the EZ bar at an angled inner grip with arms extended and slightly tilted back behind eyes.',
+              'Keeping upper arms steady, hinge elbows to lower bar slightly behind the crown of your head, then extend smoothly.',
+            ],
+            breathing: 'Inhale during the controlled lowering phase toward head level; exhale as you extend triceps straight.',
             commonMistakes: ['Dropping upper arms forward toward the hips.'],
+            safetyTips: ['Lower slightly behind the forehead — not directly over your nose — for joint comfort and stretch.'],
           },
         ],
       },
@@ -252,9 +320,14 @@ export const WEEKLY_WORKOUT_SPLIT: WorkoutDayPlan[] = [
           'Inhale into your belly, sit hips back and down until thighs are at least parallel to the floor.',
           'Drive evenly through mid-foot and heels to stand tall while keeping knees tracking over toes.',
         ],
+        breathing: 'Take a deep 360° diaphragmatic breath at the top, brace core through the descent and hole, exhale near top lockout.',
         commonMistakes: [
           'Knees caving inward during the ascent.',
           'Heels lifting off the floor due to shifting weight onto toes.',
+        ],
+        safetyTips: [
+          'Use rack safety spotter arms set slightly below your bottom squat height whenever squatting with a barbell.',
+          'Prioritise steady heel-and-midfoot contact before adding plates.',
         ],
         alternatives: [
           {
@@ -262,8 +335,15 @@ export const WEEKLY_WORKOUT_SPLIT: WorkoutDayPlan[] = [
             name: 'Kettlebell Goblet Squat (15 kg)',
             equipment: 'Kettlebell (15 kg)',
             poseKey: 'squat',
-            instructions: ['Hold the 15 kg kettlebell tight against your chest and squat deep between your knees.'],
+            primaryMuscles: ['quads', 'glutes'],
+            secondaryMuscles: ['core', 'upper_back'],
+            instructions: [
+              'Hold the 15 kg kettlebell by the horns tight against your sternum with elbows pointed downward.',
+              'Sit hips straight down between your thighs to parallel or below, keep chest upright, and stand through mid-foot.',
+            ],
+            breathing: 'Inhale and brace core before descending; exhale smoothly as you drive upward out of the bottom.',
             commonMistakes: ['Letting elbows drop forward and rounding the upper back.'],
+            safetyTips: ['Keep the kettlebell anchored against your chest — holding it forward strains lower back and shoulders.'],
           },
         ],
       },
@@ -287,9 +367,14 @@ export const WEEKLY_WORKOUT_SPLIT: WorkoutDayPlan[] = [
           'Push your hips straight back while gliding the bar down the front of your thighs until mid-shin.',
           'Drive hips forward by squeezing glutes without hyperextending your lower back at the top.',
         ],
+        breathing: 'Inhale at standing top position and brace lats/abs; hold brace through hamstring stretch, exhale upon standing tall.',
         commonMistakes: [
           'Bending the knees deeper into a squat instead of hinging the hips backward.',
           'Letting the bar drift away from the legs, straining the lower back.',
+        ],
+        safetyTips: [
+          'Stop descending the instant your hips stop travelling backward — never force depth by rounding your lumbar spine.',
+          'Wear flat shoes so your weight balances smoothly over mid-foot.',
         ],
         alternatives: [
           {
@@ -297,8 +382,15 @@ export const WEEKLY_WORKOUT_SPLIT: WorkoutDayPlan[] = [
             name: 'Dumbbell Romanian Deadlift',
             equipment: 'Dumbbells (2–20 kg)',
             poseKey: 'romanian_deadlift',
-            instructions: ['Keep dumbbells close to your shins as you hinge hips back to a deep hamstring stretch.'],
+            primaryMuscles: ['hamstrings', 'glutes'],
+            secondaryMuscles: ['upper_back', 'core'],
+            instructions: [
+              'Hold dumbbells just in front of your thighs with soft knees and packed shoulder blades.',
+              'Push hips horizontally backward sliding weights down close to your shins until hamstrings feel taut, then drive hips through.',
+            ],
+            breathing: 'Inhale while hinging downward; exhale forcefully as hips snap upright to neutral standing.',
             commonMistakes: ['Rounding the lumbar spine at the bottom.'],
+            safetyTips: ['Keep head aligned with your spine instead of staring upward into a front mirror.'],
           },
         ],
       },
@@ -322,9 +414,14 @@ export const WEEKLY_WORKOUT_SPLIT: WorkoutDayPlan[] = [
           'Tuck chin slightly forward, brace core, and drive hips upward until thighs and torso form a straight line.',
           'Hold for 1 full second at peak glute contraction before lowering under control.',
         ],
+        breathing: 'Inhale at bottom before driving; exhale cleanly at the top lockout while keeping ribs knitted down.',
         commonMistakes: [
           'Placing feet too far forward (hamstrings take over) or too close (quads take over).',
           'Flaring ribs and hyperextending the lower back at lockout.',
+        ],
+        safetyTips: [
+          'Use a bench mat or folded pad over the barbell to prevent hip-bone bruising.',
+          'Ensure the bench cannot slide backward — brace it against a wall or heavy dumbbell if needed.',
         ],
         alternatives: [
           {
@@ -332,8 +429,15 @@ export const WEEKLY_WORKOUT_SPLIT: WorkoutDayPlan[] = [
             name: 'Heavy Dumbbell / Kettlebell Hip Thrust',
             equipment: 'Dumbbell (20 kg) or Kettlebell (15 kg) + Flat Bench',
             poseKey: 'hip_thrust',
-            instructions: ['Place a heavy dumbbell or 15 kg kettlebell securely across the hip crease and thrust smoothly.'],
+            primaryMuscles: ['glutes'],
+            secondaryMuscles: ['hamstrings', 'core'],
+            instructions: [
+              'Position shoulder blades against a stable flat bench and rest a heavy dumbbell or 15 kg kettlebell across your hip crease.',
+              'Drive through your heels to raise hips level with knees, pause 1 second squeezing glutes, and lower slowly.',
+            ],
+            breathing: 'Inhale while lowering pelvis under control; exhale at full bridge extension.',
             commonMistakes: ['Rushing the eccentric lowering phase.'],
+            safetyTips: ['Stabilise the dumbbell or kettlebell gently with both hands so it stays centred over your hip crease.'],
           },
         ],
       },
@@ -357,9 +461,14 @@ export const WEEKLY_WORKOUT_SPLIT: WorkoutDayPlan[] = [
           'Bridge your hips up off the floor, then pull the ball toward your glutes by bending your knees.',
           'Extend legs back out slowly while keeping hips elevated throughout the entire set.',
         ],
+        breathing: 'Exhale steadily as you curl heels toward glutes; inhale smoothly as legs extend back out.',
         commonMistakes: [
           'Letting hips sag toward the floor as legs extend.',
           'Rushing the roll-out phase.',
+        ],
+        safetyTips: [
+          'Keep your lower ribs slightly tucked and calves relaxed so hamstrings don’t cramp prematurely.',
+          'If balance wobbles, spread arms wider on the floor for extra lateral stability.',
         ],
         alternatives: [
           {
@@ -367,8 +476,15 @@ export const WEEKLY_WORKOUT_SPLIT: WorkoutDayPlan[] = [
             name: 'B-Stance Kettlebell RDL',
             equipment: 'Kettlebell (15 kg)',
             poseKey: 'romanian_deadlift',
-            instructions: ['Place one foot slightly behind as a kickstand and hinge over the front working leg.'],
+            primaryMuscles: ['hamstrings', 'glutes'],
+            secondaryMuscles: ['core', 'upper_back'],
+            instructions: [
+              'Place 80% of weight on the front working leg and rest rear toes lightly behind like a kickstand.',
+              'Hinge hips straight back keeping spine flat and bell close to shin, then drive glute forward.',
+            ],
+            breathing: 'Inhale slowly during the hinge descent; exhale briskly as you stand tall.',
             commonMistakes: ['Twisting the hips open during the hinge.'],
+            safetyTips: ['Keep both hip bones square facing forward rather than opening toward the kickstand side.'],
           },
         ],
       },
@@ -391,15 +507,27 @@ export const WEEKLY_WORKOUT_SPLIT: WorkoutDayPlan[] = [
           'Hold dumbbells at your sides and stand near a wall bar for light balance if needed.',
           'Rise smoothly onto the balls of your feet, pause 1 second at the peak, then lower slowly for 2 seconds.',
         ],
+        breathing: 'Exhale while pressing high onto toes; inhale calmly during the 2-second lowering descent.',
         commonMistakes: ['Bouncing rapidly at the bottom without pausing at the top.'],
+        safetyTips: [
+          'Avoid rolling ankles outward onto pinky toes — push evenly through big-toe and second-toe mounds.',
+          'Warm up Achilles tendons cleanly before heavy calf work.',
+        ],
         alternatives: [
           {
             id: 'alt-wallbar-single-calf',
             name: 'Wall-Bar Single-Leg Calf Raise',
             equipment: 'Wall bars + Dumbbell',
             poseKey: 'calf_raise',
-            instructions: ['Hold one dumbbell and steady your free hand on the wall bar for single-leg calf raises.'],
+            primaryMuscles: ['calves'],
+            secondaryMuscles: ['core'],
+            instructions: [
+              'Stand on one foot holding one dumbbell in the same-side hand while steadying your free hand lightly on a wall bar.',
+              'Lower heel gently under control, pause, and drive smoothly onto the ball of your foot.',
+            ],
+            breathing: 'Exhale on each single-leg raise; inhale calmly while lowering the heel.',
             commonMistakes: ['Bending the working knee during the push.'],
+            safetyTips: ['Only use fingertip support on the wall bar for balance — do not pull upward with your arm.'],
           },
         ],
       },
@@ -432,9 +560,14 @@ export const WEEKLY_WORKOUT_SPLIT: WorkoutDayPlan[] = [
           'Each interval: ride 3 minutes at a challenging pace (RPE 7–8/10, breathing hard but sustainable cadence 80–95 RPM).',
           'During the 90-second rest timer, pedal lightly at low resistance to flush legs.',
         ],
+        breathing: 'Maintain steady rhythmic deep belly breaths (e.g., 2–3 pedal strokes inhale, 2–3 strokes exhale) — avoid shallow panting.',
         commonMistakes: [
           'Setting resistance so high that cadence drops below 60 RPM and knees grind.',
           'Stopping dead immediately instead of spinning lightly during rest.',
+        ],
+        safetyTips: [
+          'Adjust seat height so your knee retains a slight 25–30° bend at the bottom of the pedal stroke.',
+          'Keep upper shoulders relaxed and avoid locking elbows into handlebars.',
         ],
         alternatives: [
           {
@@ -442,8 +575,15 @@ export const WEEKLY_WORKOUT_SPLIT: WorkoutDayPlan[] = [
             name: 'Treadmill Brisk Incline Intervals',
             equipment: 'Walking Treadmill',
             poseKey: 'treadmill_intervals',
-            instructions: ['Alternate 3 min brisk uphill walk (6–8% incline) with 90s flat recovery walk.'],
+            primaryMuscles: ['cardio', 'quads', 'calves'],
+            secondaryMuscles: ['glutes', 'hamstrings'],
+            instructions: [
+              'Warm up 5 minutes on a flat treadmill deck at comfortable walking speed.',
+              'Alternate 3-minute brisk uphill walk blocks (5.5–6.2 km/h at 6–8% incline) with 90 seconds flat recovery walk.',
+            ],
+            breathing: 'Sync steady nasal/oral inhales and full controlled exhales to every 3–4 steps without holding breath.',
             commonMistakes: ['Holding onto the front console rails instead of pumping arms naturally.'],
+            safetyTips: ['Wear laced athletic running shoes and attach the safety clip on higher speeds or steep inclines.'],
           },
         ],
       },
@@ -467,9 +607,14 @@ export const WEEKLY_WORKOUT_SPLIT: WorkoutDayPlan[] = [
           'Curl your pelvis upward as you raise bent knees toward your chest — focus on flexing the spine, not just swinging legs.',
           'Lower slowly until legs are nearly straight without swinging.',
         ],
+        breathing: 'Exhale forcefully as you curl knees and pelvis upward toward chest; inhale smoothly as legs lower.',
         commonMistakes: [
           'Swinging the body like a pendulum using momentum.',
           'Only lifting legs to 90° using hip flexors without curling the pelvis.',
+        ],
+        safetyTips: [
+          'Use wall-bar support behind your back if grip fatigues early or if your lower back arches.',
+          'Keep shoulders gently engaged downward rather than sagging into a passive shrug.',
         ],
         alternatives: [
           {
@@ -477,8 +622,15 @@ export const WEEKLY_WORKOUT_SPLIT: WorkoutDayPlan[] = [
             name: 'Stability Ball Weighted Crunch',
             equipment: 'Exercise / Stability Ball',
             poseKey: 'plank_ball',
-            instructions: ['Drape mid-back over the stability ball and curl ribs toward pelvis cleanly.'],
+            primaryMuscles: ['core'],
+            secondaryMuscles: ['glutes'],
+            instructions: [
+              'Sit on the stability ball and walk feet forward until mid-back rests comfortably across the top curve.',
+              'Cross hands over chest or cradle fingertips lightly behind ears, then curl ribs cleanly toward pelvis without pulling your neck.',
+            ],
+            breathing: 'Exhale thoroughly during the crunch contraction; inhale slowly while extending ribs over the ball.',
             commonMistakes: ['Pulling on the back of your neck.'],
+            safetyTips: ['Keep feet wider than hip width so the stability ball does not roll sideways.'],
           },
         ],
       },
@@ -501,9 +653,14 @@ export const WEEKLY_WORKOUT_SPLIT: WorkoutDayPlan[] = [
           'Place forearms on the stability ball in a forearm plank with feet slightly wider than hip-width.',
           'Brace glutes and abs so your lower back stays neutral, then slowly trace small circles with your elbows (5 clockwise, 5 counter-clockwise).',
         ],
+        breathing: 'Maintain calm, shallow-yet-continuous diaphragmatic breaths throughout all circles — never hold your breath.',
         commonMistakes: [
           'Letting hips sag toward the floor as fatigue sets in.',
           'Holding your breath instead of breathing steadily behind a braced core.',
+        ],
+        safetyTips: [
+          'End the set immediately if your lower back begins to sag or pinch rather than your abs working.',
+          'Place feet on a high-grip exercise mat so toes cannot slip.',
         ],
         alternatives: [
           {
@@ -511,8 +668,15 @@ export const WEEKLY_WORKOUT_SPLIT: WorkoutDayPlan[] = [
             name: 'RKC Forearm Plank',
             equipment: 'Bodyweight',
             poseKey: 'plank_ball',
-            instructions: ['Hold a high-tension forearm plank pulling elbows toward toes mentally.'],
+            primaryMuscles: ['core'],
+            secondaryMuscles: ['shoulders', 'glutes'],
+            instructions: [
+              'Set forearms parallel on a mat beneath shoulders and extend legs with feet together or slightly narrow.',
+              'Squeeze glutes, quads, and abs maximally while mentally pulling elbows toward your toes without moving them.',
+            ],
+            breathing: 'Sip short steady breaths behind a rigid abdominal brace throughout the 30–45s hold.',
             commonMistakes: ['Piking hips too high.'],
+            safetyTips: ['Keep neck neutral looking at your thumbs instead of tucking chin hard into chest.'],
           },
         ],
       },
@@ -535,15 +699,27 @@ export const WEEKLY_WORKOUT_SPLIT: WorkoutDayPlan[] = [
           'Hold the 15 kg kettlebell in one hand at your side like a suitcase, standing tall without leaning.',
           'March slowly in place (10–12 knee drives per side, alternating hands each set) resisting side-bending.',
         ],
+        breathing: 'Breathe evenly behind a braced midsection; exhale smoothly as each knee lifts to hip height.',
         commonMistakes: ['Leaning away from the kettlebell to counterbalance the load.'],
+        safetyTips: [
+          'Hinge at the hips and knees to pick up and set down the kettlebell rather than twisting sideways.',
+          'Keep shoulder blades level — resist letting the loaded shoulder droop downward.',
+        ],
         alternatives: [
           {
             id: 'alt-db-pallof-twist',
             name: 'Kettlebell Russian Twists (10 kg)',
             equipment: 'Kettlebell (10 kg)',
             poseKey: 'plank_ball',
-            instructions: ['Lean back slightly with heels lightly resting or lifted and rotate ribcage side to side.'],
+            primaryMuscles: ['core'],
+            secondaryMuscles: ['shoulders'],
+            instructions: [
+              'Sit tall on a mat, lean torso back ~30–40° with flat spine, and lift heels gently or rest them lightly on floor.',
+              'Hold a light kettlebell or weight close to chest and rotate entire ribcage calmly from left to right.',
+            ],
+            breathing: 'Exhale sharply as you rotate your ribs to each side; inhale smoothly passing through centre.',
             commonMistakes: ['Moving only the arms instead of rotating the torso.'],
+            safetyTips: ['Keep heels grounded if lower back tension builds rather than forcing feet off the floor.'],
           },
         ],
       },
@@ -576,9 +752,14 @@ export const WEEKLY_WORKOUT_SPLIT: WorkoutDayPlan[] = [
           'Pull shoulders down away from your ears, engage lats, and lower yourself steadily over a full 4–5 seconds to a dead hang.',
           'Use minimal leg push on the step-up — build toward unassisted strict pull-ups!',
         ],
+        breathing: 'Exhale while stepping/pulling into the top hold, then control slow steady breaths across the 4–5 second descent.',
         commonMistakes: [
           'Dropping rapidly through the middle range of motion.',
           'Rolling shoulders forward at the top instead of keeping chest proud toward the bar.',
+        ],
+        safetyTips: [
+          'Step calmly onto a sturdy flat bench when dismounting rather than jumping straight down while fatigued.',
+          'Avoid shrugging shoulders violently at the bottom dead hang — keep light active scapular tension.',
         ],
         alternatives: [
           {
@@ -586,8 +767,15 @@ export const WEEKLY_WORKOUT_SPLIT: WorkoutDayPlan[] = [
             name: 'Wall-Bar / Barbell Inverted Row',
             equipment: 'Barbell or Wall Bars',
             poseKey: 'bent_row',
-            instructions: ['Pull your chest toward a racked bar or wall-bar rung with body straight from heels to head.'],
+            primaryMuscles: ['upper_back', 'lats'],
+            secondaryMuscles: ['biceps', 'core'],
+            instructions: [
+              'Position yourself beneath a racked barbell or mid-level wall-bar handle with straight plank alignment.',
+              'Squeeze glutes and pull chest all the way up toward the bar, pause briefly, and lower smoothly.',
+            ],
+            breathing: 'Exhale as your chest pulls toward the bar; inhale with control while extending arms.',
             commonMistakes: ['Hips sagging during the pull.'],
+            safetyTips: ['Ensure the racked barbell is pulled into the upright J-hooks, never away from them.'],
           },
         ],
       },
@@ -611,9 +799,14 @@ export const WEEKLY_WORKOUT_SPLIT: WorkoutDayPlan[] = [
           'Row the dumbbell in an arc back toward your hip pocket rather than straight up to the shoulder.',
           'Allow a smooth stretch at the bottom without twisting your spine, then complete both sides.',
         ],
+        breathing: 'Inhale gently at full arm stretch; exhale cleanly while sweeping the elbow upward toward hip level.',
         commonMistakes: [
           'Rotating the torso open excessively to heave the dumbbell.',
           'Pulling with the bicep toward the armpit instead of the lat toward the hip.',
+        ],
+        safetyTips: [
+          'Keep your supporting shoulder strong by pushing away from the bench rather than sinking into the joint.',
+          'Complete equal reps with the weaker side first so strength imbalances stay even.',
         ],
         alternatives: [
           {
@@ -621,8 +814,15 @@ export const WEEKLY_WORKOUT_SPLIT: WorkoutDayPlan[] = [
             name: 'Single-Arm Kettlebell Row (15 kg)',
             equipment: 'Kettlebell (15 kg) + Flat Bench',
             poseKey: 'bent_row',
-            instructions: ['Row the 15 kg kettlebell toward your hip with a 1-second pause at the top.'],
+            primaryMuscles: ['lats', 'upper_back'],
+            secondaryMuscles: ['biceps', 'forearms', 'core'],
+            instructions: [
+              'Brace hand and knee solidly on a flat bench with spine horizontal and core braced.',
+              'Row the 15 kg kettlebell cleanly toward your hip pocket, hold 1 second, and lower cleanly.',
+            ],
+            breathing: 'Inhale at full reach; exhale briskly while pulling bell back toward hip.',
             commonMistakes: ['Shrugging the shoulder toward the ear.'],
+            safetyTips: ['Hold handle centrally so the kettlebell bell does not knock awkwardly against your forearm or ribs.'],
           },
         ],
       },
@@ -646,9 +846,14 @@ export const WEEKLY_WORKOUT_SPLIT: WorkoutDayPlan[] = [
           'Lower smoothly with elbows at a 45° angle until the backs of your upper arms tap the floor softly.',
           'Pause 1 second on the floor to remove momentum, then press straight up.',
         ],
+        breathing: 'Inhale smoothly as upper arms descend to touch the floor; pause, then exhale as you drive upward.',
         commonMistakes: [
           'Bouncing elbows hard off the floor.',
           'Flaring elbows out to 90° perpendicular to the torso.',
+        ],
+        safetyTips: [
+          'Great joint-friendly press because the floor limits excessive shoulder extension at the bottom.',
+          'Roll onto your side calmly after the last rep to set dumbbells down without straining shoulders.',
         ],
         alternatives: [
           {
@@ -656,8 +861,15 @@ export const WEEKLY_WORKOUT_SPLIT: WorkoutDayPlan[] = [
             name: 'Flat Bench Dumbbell Press',
             equipment: 'Dumbbells (2–20 kg) + Flat Bench',
             poseKey: 'incline_press',
-            instructions: ['Press dumbbells from a flat bench for full chest range of motion.'],
+            primaryMuscles: ['chest'],
+            secondaryMuscles: ['shoulders', 'triceps'],
+            instructions: [
+              'Lie back on a flat bench with shoulder blades pinched down and dumbbells stacked over outer chest.',
+              'Lower slowly to deep comfortable stretch beside chest, then press smoothly to full arm extension.',
+            ],
+            breathing: 'Inhale throughout the controlled lowering descent; exhale smoothly while pressing up.',
             commonMistakes: ['Locking elbows aggressively or losing shoulder retraction.'],
+            safetyTips: ['Do not let elbows dip dramatically past shoulder depth if front shoulder tightness appears.'],
           },
         ],
       },
@@ -681,9 +893,14 @@ export const WEEKLY_WORKOUT_SPLIT: WorkoutDayPlan[] = [
           'Sweep dumbbells wide in an arc out to the sides with slight elbow bend, targeting the back of your shoulders.',
           'Control the descent without letting weights clink together at the bottom.',
         ],
+        breathing: 'Exhale smoothly as arms sweep wide upward; inhale slowly while lowering weights beneath chest.',
         commonMistakes: [
           'Using too much weight and lifting the chest off the bench.',
           'Pinching shoulder blades too hard with upper traps instead of sweeping wide.',
+        ],
+        safetyTips: [
+          'Keep your chin gently resting near the top pad or forehead neutral — avoid cranking neck upward.',
+          'Use light loads to truly isolate the smaller posterior deltoid head.',
         ],
         alternatives: [
           {
@@ -691,8 +908,15 @@ export const WEEKLY_WORKOUT_SPLIT: WorkoutDayPlan[] = [
             name: 'Bent-Over Rear Delt Fly',
             equipment: 'Dumbbells (2–20 kg)',
             poseKey: 'face_pull_rear_delt',
-            instructions: ['Hinge forward deeply and raise light dumbbells wide to shoulder line.'],
+            primaryMuscles: ['shoulders', 'upper_back'],
+            secondaryMuscles: ['triceps', 'core'],
+            instructions: [
+              'Hinge hips back to a flat ~45° torso angle holding light dumbbells beneath your chest.',
+              'Sweep hands wide outward toward ear/shoulder line with long soft arms, then lower smoothly.',
+            ],
+            breathing: 'Exhale as arms sweep outward; inhale with control on the descent.',
             commonMistakes: ['Bouncing torso up and down.'],
+            safetyTips: ['Brace abs firmly so your lower back stays stationary throughout the rear-delt fly.'],
           },
         ],
       },
@@ -715,15 +939,27 @@ export const WEEKLY_WORKOUT_SPLIT: WorkoutDayPlan[] = [
           'Hold dumbbells at your sides with palms facing inward (neutral thumbs-up grip).',
           'Curl both or alternating arms smoothly up while keeping elbows tucked softly at your ribs.',
         ],
+        breathing: 'Exhale as dumbbells curl upward toward front shoulders; inhale during full controlled lowering.',
         commonMistakes: ['Twisting wrists inward/outward or swinging torso back.'],
+        safetyTips: [
+          'Keep elbows stationary beside your waist rather than driving forward past your ribcage.',
+          'Neutral hammer grip relieves medial elbow soreness while strengthening brachioradialis.',
+        ],
         alternatives: [
           {
             id: 'alt-incline-db-curl',
             name: 'Incline Bench Dumbbell Curls',
             equipment: 'Dumbbells (2–20 kg) + Incline Bench',
             poseKey: 'bicep_curl',
-            instructions: ['Sit back on a 45° incline bench and curl from a stretched shoulder position.'],
+            primaryMuscles: ['biceps'],
+            secondaryMuscles: ['forearms'],
+            instructions: [
+              'Sit back against a 45° incline bench allowing arms to hang vertically behind torso line.',
+              'Curl dumbbells upward keeping upper arms pinned vertically to feel an intense long-head biceps stretch.',
+            ],
+            breathing: 'Exhale during the upward curl; inhale cleanly down into the deep bottom stretch.',
             commonMistakes: ['Bringing elbows forward as you curl.'],
+            safetyTips: ['Reduce load by 20–30% compared to standing curls to protect the anterior shoulder tendon in extension.'],
           },
         ],
       },
@@ -747,15 +983,27 @@ export const WEEKLY_WORKOUT_SPLIT: WorkoutDayPlan[] = [
           'Keeping upper arms steady, bend elbows to lower the bar smoothly just behind the crown of your head.',
           'Press cleanly back to full tricep extension.',
         ],
+        breathing: 'Inhale slowly while lowering the bar behind your head; exhale as triceps drive back up.',
         commonMistakes: ['Letting elbows flare far apart under fatigue.'],
+        safetyTips: [
+          'Start with warm-up elbow bends first; avoid heavy ego loading that aggravates elbow joints.',
+          'Angle upper arms slightly backward (10–15°) to keep constant tension across all three tricep heads.',
+        ],
         alternatives: [
           {
             id: 'alt-db-kickback',
             name: 'Bent-Over Dumbbell Tricep Kickbacks',
             equipment: 'Dumbbells (2–20 kg)',
             poseKey: 'tricep_extension',
-            instructions: ['Lock upper arms parallel to torso and extend forearms straight back.'],
+            primaryMuscles: ['triceps'],
+            secondaryMuscles: ['shoulders', 'upper_back'],
+            instructions: [
+              'Hinge torso forward supporting one hand on a bench or thigh and pin working upper arm high parallel to torso.',
+              'Extend forearm straight back until arm locks out cleanly, squeeze tricep 1 second, and return to 90° bend.',
+            ],
+            breathing: 'Exhale while straightening arm backward; inhale smoothly as dumbbell returns to 90°.',
             commonMistakes: ['Dropping the upper arm downward between reps.'],
+            safetyTips: ['Choose light dumbbells so shoulders stay packed without neck tension.'],
           },
         ],
       },
@@ -788,9 +1036,14 @@ export const WEEKLY_WORKOUT_SPLIT: WorkoutDayPlan[] = [
           'Complete 5 × 4-minute intervals at brisk incline walk (5.5–6.2 km/h at 5–8% incline) or comfortable jog cadence.',
           'Recover for 90 seconds at an easy flat walk between rounds.',
         ],
+        breathing: 'Use steady rhythmic deep breathing (e.g., 2 steps inhale, 2–3 steps exhale) through nose and mouth to stabilise heart rate.',
         commonMistakes: [
           'Over-striding or gripping the handrails tightly on incline.',
           'Starting too fast in round 1 and burning out before round 4.',
+        ],
+        safetyTips: [
+          'Keep torso slightly tall with relaxed shoulders rather than leaning into handrails on steep grades.',
+          'Always straddle belt rails before adjusting sudden incline or speed jumps if unsteady.',
         ],
         alternatives: [
           {
@@ -798,8 +1051,15 @@ export const WEEKLY_WORKOUT_SPLIT: WorkoutDayPlan[] = [
             name: 'Stationary Bike Steady Tempo Blocks',
             equipment: 'Stationary Bicycle',
             poseKey: 'stationary_bike',
-            instructions: ['Ride 5 × 4 min moderate-vigorous tempo blocks with 90s easy spin recovery.'],
+            primaryMuscles: ['cardio', 'quads'],
+            secondaryMuscles: ['glutes', 'calves'],
+            instructions: [
+              'Warm up 5 minutes at light spin resistance to raise leg circulation.',
+              'Ride 5 × 4-minute moderate-vigorous tempo blocks at 75–90 RPM with 90s easy spin recovery.',
+            ],
+            breathing: 'Keep deep, even diaphragmatic breathing with mouth slightly relaxed throughout each 4-minute tempo.',
             commonMistakes: ['Slumping shoulders over the handlebars.'],
+            safetyTips: ['Low-impact alternative that protects ankles/knees if lower legs feel sore from Tuesday leg training.'],
           },
         ],
       },
@@ -822,15 +1082,26 @@ export const WEEKLY_WORKOUT_SPLIT: WorkoutDayPlan[] = [
           'Spin smoothly for 12–15 minutes at conversational Zone-2 effort (able to speak in short sentences).',
           'Keep posture upright and breathing rhythmic to bring heart rate down smoothly.',
         ],
+        breathing: 'Nasal-dominant or relaxed conversational breathing that allows full sentences without gasping.',
         commonMistakes: ['Pushing too hard during an aerobic cool-down block.'],
+        safetyTips: [
+          'Pedal lightly for the final 2 minutes at minimal resistance before stepping off the bike.',
+        ],
         alternatives: [
           {
             id: 'alt-treadmill-walk',
             name: 'Treadmill Easy Cool-Down Walk',
             equipment: 'Walking Treadmill',
             poseKey: 'treadmill_intervals',
-            instructions: ['Walk 12–15 minutes at 4.5 km/h on 0–1% incline.'],
+            primaryMuscles: ['cardio'],
+            secondaryMuscles: ['quads', 'calves'],
+            instructions: [
+              'Walk 12–15 minutes at a calm 4.2–4.8 km/h pace on 0–1% incline.',
+              'Relax arm swing and drop heart rate gradually before finishing your workout.',
+            ],
+            breathing: 'Slow, elongated exhales (4 seconds in, 6 seconds out) to kick-start parasympathetic recovery.',
             commonMistakes: ['Skipping the cool-down completely.'],
+            safetyTips: ['Bring belt speed smoothly down to zero before stepping back onto stable floor.'],
           },
         ],
       },
@@ -863,9 +1134,14 @@ export const WEEKLY_WORKOUT_SPLIT: WorkoutDayPlan[] = [
           'Lower your back knee smoothly toward the floor with a slight forward torso lean for glute & quad synergy.',
           'Drive up through the front full foot and complete 6–8 reps per leg.',
         ],
+        breathing: 'Inhale smoothly during the controlled 2–3 second descent; exhale forcefully as you drive through the front heel.',
         commonMistakes: [
           'Standing on a tightrope (feet in one line) instead of hip-width apart for balance.',
           'Pushing off the rear toes instead of driving through the front leg.',
+        ],
+        safetyTips: [
+          'Maintain train-track foot width (hip-width left/right) to keep knee tracking steady.',
+          'Start unweighted on warm-up sets to dial in bench distance before holding dumbbells.',
         ],
         alternatives: [
           {
@@ -873,8 +1149,15 @@ export const WEEKLY_WORKOUT_SPLIT: WorkoutDayPlan[] = [
             name: 'Dumbbell Reverse Lunges',
             equipment: 'Dumbbells (2–20 kg)',
             poseKey: 'lunge_split',
-            instructions: ['Step one foot smoothly backward, tap knee lightly near floor, and drive up through front heel.'],
+            primaryMuscles: ['quads', 'glutes'],
+            secondaryMuscles: ['hamstrings', 'core'],
+            instructions: [
+              'Stand hip-width holding dumbbells cleanly at both sides.',
+              'Step one foot smoothly backward, lower rear knee gently near floor, and drive up through front heel back to standing.',
+            ],
+            breathing: 'Inhale stepping back and lowering; exhale briskly pressing upright through front leg.',
             commonMistakes: ['Stepping too narrow and losing balance.'],
+            safetyTips: ['Avoid banging the back knee onto hard flooring — control the final 5 cm gently.'],
           },
         ],
       },
@@ -897,15 +1180,27 @@ export const WEEKLY_WORKOUT_SPLIT: WorkoutDayPlan[] = [
           'Hold the 15 kg kettlebell by the horns tight against your sternum, elbows tucked down.',
           'Sit deep between your thighs with a tall chest, pause 1 second in the bottom, and stand explosively.',
         ],
+        breathing: 'Inhale deep into your belly at the top and hold brace into the bottom pause; exhale while standing tall.',
         commonMistakes: ['Letting the kettlebell pull your chest forward into a rounded posture.'],
+        safetyTips: [
+          'Use elbows gently inside knees at the bottom to keep knees tracking over second/third toes.',
+          'Pin the kettlebell firmly against your sternum so biceps and lower back stay fresh.',
+        ],
         alternatives: [
           {
             id: 'alt-db-goblet-squat',
             name: 'Heavy Dumbbell Goblet Squat',
             equipment: 'Dumbbell (14–20 kg)',
             poseKey: 'squat',
-            instructions: ['Hold one heavy dumbbell vertically under the top head against your chest and squat deep.'],
+            primaryMuscles: ['quads', 'glutes'],
+            secondaryMuscles: ['core', 'upper_back'],
+            instructions: [
+              'Cup one heavy dumbbell vertically under the top head against your chest with elbows tucked softly.',
+              'Sit hips deep between knees keeping heels glued down, pause briefly, and stand cleanly.',
+            ],
+            breathing: 'Inhale and brace before squatting down; exhale near top lockout.',
             commonMistakes: ['Caving knees inward at the bottom.'],
+            safetyTips: ['Make sure both hands overlap securely beneath the top dumbbell head so grip cannot slip.'],
           },
         ],
       },
@@ -929,9 +1224,14 @@ export const WEEKLY_WORKOUT_SPLIT: WorkoutDayPlan[] = [
           'Snap your hips forward forcefully by squeezing glutes and quads — the kettlebell floats to chest height without lifting with your arms.',
           'Wait until the bell nearly hits your thighs before hinging again.',
         ],
+        breathing: 'Inhale sharply during the backswing hike; exhale forcefully with a short "tss" breath as hips snap tall at top plank.',
         commonMistakes: [
           'Squatting down instead of hinging hips back.',
           'Lifting the bell using shoulder strength rather than hip snap.',
+        ],
+        safetyTips: [
+          'Park the bell safely in front of you on the final rep by hiking down calmly rather than dropping it mid-air.',
+          'Keep your wrists touching upper inner thighs on the backswing — low drooping strains the lower back.',
         ],
         alternatives: [
           {
@@ -939,8 +1239,15 @@ export const WEEKLY_WORKOUT_SPLIT: WorkoutDayPlan[] = [
             name: 'Dumbbell Sumo Squat & Hinge',
             equipment: 'Dumbbell (16–20 kg)',
             poseKey: 'romanian_deadlift',
-            instructions: ['Perform crisp hip-hinge tempo pulls with a heavy dumbbell if swings bother your lower back.'],
+            primaryMuscles: ['glutes', 'hamstrings'],
+            secondaryMuscles: ['quads', 'core'],
+            instructions: [
+              'Stand in a wider sumo stance holding a heavy dumbbell vertically at arm’s length.',
+              'Hinge hips back cleanly while flexing knees slightly to lower dumbbell between feet, then drive hips forcefully upward.',
+            ],
+            breathing: 'Inhale during the lowered hinge; exhale cleanly standing to glute lockout.',
             commonMistakes: ['Rounding the spine at bottom depth.'],
+            safetyTips: ['Great low-impact hip hinge option if swings cause lower-back fatigue.'],
           },
         ],
       },
@@ -963,15 +1270,27 @@ export const WEEKLY_WORKOUT_SPLIT: WorkoutDayPlan[] = [
           'Set upper back on the flat bench, plant one foot firmly and lift the opposite knee toward your chest.',
           'Hold a light dumbbell over the working hip and drive upward to full hip extension, 8–12 reps per side.',
         ],
+        breathing: 'Inhale calmly while lowering hips toward floor; exhale and squeeze working glute for 1 second at top lockout.',
         commonMistakes: ['Twisting the pelvis toward the non-working leg.'],
+        safetyTips: [
+          'Keep the bench braced so it cannot tip backward, and keep ribs tucked downward at lockout.',
+          'Start working your slightly weaker side first to match volume symmetrically.',
+        ],
         alternatives: [
           {
             id: 'alt-b-stance-thrust',
             name: 'B-Stance Barbell Hip Thrust',
             equipment: 'Barbell + Flat Bench',
             poseKey: 'hip_thrust',
-            instructions: ['Keep the secondary heel lightly down ahead of your body for stability while biasing one glute.'],
+            primaryMuscles: ['glutes'],
+            secondaryMuscles: ['hamstrings', 'core'],
+            instructions: [
+              'Position your primary working foot flat under shin and rest the opposite heel lightly forward as a kickstand.',
+              'Drive hips upward focusing 80–90% force through the working heel, squeeze glute 1 second, and lower with control.',
+            ],
+            breathing: 'Inhale during descent; exhale smoothly while extending hips horizontally.',
             commonMistakes: ['Pushing equally with both feet.'],
+            safetyTips: ['Avoid overloading too early — B-stance shifts substantial single-side demand onto one glute.'],
           },
         ],
       },
@@ -994,15 +1313,27 @@ export const WEEKLY_WORKOUT_SPLIT: WorkoutDayPlan[] = [
           'Pin the stability ball between your lower-mid back and a smooth wall, stepping feet slightly forward.',
           'Slide down until thighs are parallel to the floor and hold steadily for 30–45 seconds.',
         ],
+        breathing: 'Maintain calm slow nasal inhales and steady exhales throughout the isometric hold to avoid blood-pressure spikes.',
         commonMistakes: ['Resting hands on thighs instead of keeping arms crossed or forward.'],
+        safetyTips: [
+          'Keep heels pinned flat on a non-slip surface and stop higher than 90° if anterior knee ache appears.',
+          'Push feet evenly down into the floor as if trying to slide back up safely.',
+        ],
         alternatives: [
           {
             id: 'alt-db-calf-sat',
-            name: 'Standing Dumbbell Calf Raises',
+            name: 'Standing Dumbbell Calf Raises (Saturday Finisher)',
             equipment: 'Dumbbells (2–20 kg)',
             poseKey: 'calf_raise',
-            instructions: ['Perform controlled full-range calf raises if quads are already maximally fatigued.'],
+            primaryMuscles: ['calves'],
+            secondaryMuscles: ['core'],
+            instructions: [
+              'Stand tall holding dumbbells at your sides and press cleanly onto the balls of both feet.',
+              'Pause 1 full second at top contraction before lowering heels over 2 seconds.',
+            ],
+            breathing: 'Exhale gently raising onto balls of feet; inhale smoothly lowering to neutral floor.',
             commonMistakes: ['Shortening the stretch at the bottom.'],
+            safetyTips: ['Keep knees straight yet softly unlocked — avoid hyperextending backward.'],
           },
         ],
       },

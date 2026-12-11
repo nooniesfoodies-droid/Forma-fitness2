@@ -1,6 +1,8 @@
 import React from 'react';
+import { ExerciseDetailModal } from './components/ExerciseDetailModal';
 import { NavigationShell } from './components/Navigation';
 import { OfflineIndicator } from './components/OfflineIndicator';
+import { RecapStoriesModal } from './components/RecapStoriesModal';
 import { AppProvider, useApp } from './context/AppContext';
 import { ActivityView } from './views/ActivityView';
 import { CalendarView } from './views/CalendarView';
@@ -44,6 +46,8 @@ export default function App() {
       <NavigationShell>
         <ActiveSectionRouter />
       </NavigationShell>
+      <RecapStoriesModal />
+      <ExerciseDetailModal />
     </AppProvider>
   );
 }

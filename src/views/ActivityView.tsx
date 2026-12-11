@@ -100,7 +100,7 @@ export const ActivityView: React.FC = () => {
     <div className="space-y-6">
       {/* Top KPI Row */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="rounded-2xl border border-[#E6E3DD] dark:border-[#262A34] bg-white dark:bg-[#171A21] p-4">
+        <div className="rounded-3xl border border-[#E6E3DD] dark:border-[#262A34] bg-white dark:bg-[#171A21] shadow-[0_2px_12px_-4px_rgba(24,25,27,0.04)] p-4">
           <div className="text-xs text-[#6B7280] dark:text-[#9CA3AF]">Active Target</div>
           <div className="text-2xl font-bold font-mono tabular-nums mt-1">
             {phaseInfo.activeTarget.toLocaleString()}
@@ -110,7 +110,7 @@ export const ActivityView: React.FC = () => {
           </div>
         </div>
 
-        <div className="rounded-2xl border border-[#E6E3DD] dark:border-[#262A34] bg-white dark:bg-[#171A21] p-4">
+        <div className="rounded-3xl border border-[#E6E3DD] dark:border-[#262A34] bg-white dark:bg-[#171A21] shadow-[0_2px_12px_-4px_rgba(24,25,27,0.04)] p-4">
           <div className="text-xs text-[#6B7280] dark:text-[#9CA3AF]">Weekly Average</div>
           <div className="text-2xl font-bold font-mono tabular-nums mt-1">
             {weeklyAvgSteps.toLocaleString()}
@@ -118,7 +118,7 @@ export const ActivityView: React.FC = () => {
           <div className="text-[11px] text-[#6B7280] dark:text-[#9CA3AF] mt-0.5">steps / day</div>
         </div>
 
-        <div className="rounded-2xl border border-[#E6E3DD] dark:border-[#262A34] bg-white dark:bg-[#171A21] p-4">
+        <div className="rounded-3xl border border-[#E6E3DD] dark:border-[#262A34] bg-white dark:bg-[#171A21] shadow-[0_2px_12px_-4px_rgba(24,25,27,0.04)] p-4">
           <div className="text-xs text-[#6B7280] dark:text-[#9CA3AF]">30-Day Average</div>
           <div className="text-2xl font-bold font-mono tabular-nums mt-1">
             {monthlyAvgSteps.toLocaleString()}
@@ -126,7 +126,7 @@ export const ActivityView: React.FC = () => {
           <div className="text-[11px] text-[#6B7280] dark:text-[#9CA3AF] mt-0.5">steps / day</div>
         </div>
 
-        <div className="rounded-2xl border border-[#E6E3DD] dark:border-[#262A34] bg-white dark:bg-[#171A21] p-4">
+        <div className="rounded-3xl border border-[#E6E3DD] dark:border-[#262A34] bg-white dark:bg-[#171A21] shadow-[0_2px_12px_-4px_rgba(24,25,27,0.04)] p-4">
           <div className="text-xs text-[#6B7280] dark:text-[#9CA3AF]">Cardio Sessions</div>
           <div className="text-2xl font-bold font-mono tabular-nums mt-1">
             {cardioSessionsCount}
@@ -139,7 +139,7 @@ export const ActivityView: React.FC = () => {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
         <form
           onSubmit={handleSave}
-          className="lg:col-span-5 rounded-2xl border border-[#E6E3DD] dark:border-[#262A34] bg-white dark:bg-[#171A21] p-5 space-y-4"
+          className="lg:col-span-5 rounded-3xl border border-[#E6E3DD] dark:border-[#262A34] bg-white dark:bg-[#171A21] shadow-[0_2px_12px_-4px_rgba(24,25,27,0.04)] p-5 space-y-4"
         >
           <div className="flex items-center justify-between">
             <h3 className="text-base font-semibold">Activity for {selectedDate}</h3>
@@ -235,7 +235,7 @@ export const ActivityView: React.FC = () => {
           </button>
         </form>
 
-        <section className="lg:col-span-7 rounded-2xl border border-[#E6E3DD] dark:border-[#262A34] bg-white dark:bg-[#171A21] p-5 space-y-4">
+        <section className="lg:col-span-7 rounded-3xl border border-[#E6E3DD] dark:border-[#262A34] bg-white dark:bg-[#171A21] shadow-[0_2px_12px_-4px_rgba(24,25,27,0.04)] p-5 space-y-4">
           <div className="flex items-center justify-between">
             <h3 className="text-base font-semibold flex items-center gap-2">
               <Footprints className="w-4 h-4 text-[#2E6F5E] dark:text-[#4BA38B]" />
@@ -261,7 +261,7 @@ export const ActivityView: React.FC = () => {
       </div>
 
       {/* Gradual 6-Month Step Progression & Custom Override */}
-      <section className="rounded-2xl border border-[#E6E3DD] dark:border-[#262A34] bg-white dark:bg-[#171A21] p-5 space-y-4">
+      <section className="rounded-3xl border border-[#E6E3DD] dark:border-[#262A34] bg-white dark:bg-[#171A21] shadow-[0_2px_12px_-4px_rgba(24,25,27,0.04)] p-5 space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <h3 className="text-base font-semibold">Six-Month Gradual Step Progression</h3>

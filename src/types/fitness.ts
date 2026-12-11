@@ -57,21 +57,70 @@ export type ExercisePoseKey =
   | 'kettlebell_swing'
   | 'floor_press';
 
+export type Sex = 'female' | 'male';
+
+export type ActivityLevel =
+  | 'sedentary'
+  | 'lightly_active'
+  | 'moderately_active'
+  | 'very_active'
+  | 'extra_active';
+
+export type FitnessGoal =
+  | 'fat_loss'
+  | 'maintenance'
+  | 'body_recomposition'
+  | 'muscle_gain';
+
+export type ThemeMode = 'light' | 'dark' | 'system';
+
+export interface HistoricalTargetSnapshot {
+  effectiveDate: string; // YYYY-MM-DD
+  calorieTarget: number;
+  proteinTargetG: number;
+  carbsTargetG: number;
+  fatTargetG: number;
+  fibreTargetG: number;
+  waterTargetMl: number;
+}
+
+export interface RecapViewState {
+  lastDailyRecapDate: string | null; // YYYY-MM-DD of yesterday's recap shown or local calendar date shown
+  lastDailyShownOnDate: string | null; // YYYY-MM-DD (local date when auto daily recap was last shown/dismissed)
+  lastWeeklyShownWeekStart: string | null; // YYYY-MM-DD (Monday of the completed week shown)
+}
+
 export interface UserProfile {
   name: string;
+  dateOfBirth: string; // YYYY-MM-DD
   age: number;
+  sex: Sex;
   heightCm: number;
   startWeightKg: number;
+  currentWeightKg: number;
+  targetWeightKg: number;
   targetWeightMinKg: number;
   targetWeightMaxKg: number;
+  bodyFatPct: number | null;
+  activityLevel: ActivityLevel;
+  weeklyTrainingDays: number;
+  fitnessGoal: FitnessGoal;
+  weightChangeRateKgPerWeek: number;
   startDate: string; // YYYY-MM-DD
   calorieTarget: number;
   proteinTargetG: number;
   carbsTargetG: number;
   fatTargetG: number;
+  fibreTargetG: number;
   waterTargetMl: number;
   stepTargetOverride: number | null;
   darkMode: boolean;
+  themeMode: ThemeMode;
+  dailyRecapEnabled: boolean;
+  weeklyRecapEnabled: boolean;
+  recapAutoAdvance: boolean;
+  recapDurationSec: number;
+  recapMotivationalEnabled: boolean;
   timerSoundEnabled: boolean;
   timerVibrationEnabled: boolean;
   activityMultiplier: number;
@@ -121,14 +170,20 @@ export interface ExerciseAlternative {
   name: string;
   equipment: string;
   poseKey: ExercisePoseKey;
+  primaryMuscles?: MuscleGroup[];
+  secondaryMuscles?: MuscleGroup[];
   instructions: string[];
+  breathing: string;
   commonMistakes: string[];
+  safetyTips: string[];
 }
+
+export type ExerciseCategory = 'compound' | 'isolation' | 'core' | 'cardio';
 
 export interface ExerciseDefinition {
   id: string;
   name: string;
-  category: 'compound' | 'isolation' | 'core' | 'cardio';
+  category: ExerciseCategory;
   equipment: string;
   primaryMuscles: MuscleGroup[];
   secondaryMuscles: MuscleGroup[];
@@ -141,8 +196,27 @@ export interface ExerciseDefinition {
   restSeconds: number;
   poseKey: ExercisePoseKey;
   instructions: string[];
+  breathing: string;
   commonMistakes: string[];
+  safetyTips: string[];
   alternatives: ExerciseAlternative[];
+}
+
+export interface CustomWorkoutExerciseConfig {
+  exerciseId: string;
+  sets: number;
+  repMin: number;
+  repMax: number;
+  restSeconds: number;
+}
+
+export interface CustomWorkoutPlan {
+  id: string;
+  title: string;
+  focus: string;
+  createdAt: string;
+  updatedAt: string;
+  exercises: CustomWorkoutExerciseConfig[];
 }
 
 export interface WorkoutDayPlan {
@@ -179,6 +253,7 @@ export interface WorkoutSession {
   date: string; // YYYY-MM-DD
   day: DayOfWeek;
   workoutTitle: string;
+  customPlanId?: string;
   startedAt: string;
   finishedAt?: string;
   elapsedSeconds: number;

@@ -8,7 +8,12 @@ import type {
   WeightLogEntry,
   WorkoutSession,
 } from '../types/fitness';
-import { addDaysISO, formatDateISO, getDayOfWeekFromISO } from '../utils/calculations';
+import {
+  addDaysISO,
+  calculateComprehensivePlan,
+  formatDateISO,
+  getDayOfWeekFromISO,
+} from '../utils/calculations';
 import { getWorkoutPlanForDay } from './workoutProgram';
 
 export interface AppSeedBundle {
@@ -23,24 +28,53 @@ export interface AppSeedBundle {
 }
 
 export function createDefaultProfile(todayIso: string): UserProfile {
-  return {
+  const refYear = Number(todayIso.slice(0, 4)) || new Date().getFullYear();
+  const baseProfile: UserProfile = {
     name: 'My 6-Month Transformation',
+    dateOfBirth: `${refYear - 26}-12-20`,
     age: 25,
+    sex: 'female',
     heightCm: 153,
     startWeightKg: 65.0,
+    currentWeightKg: 64.0,
+    targetWeightKg: 52.5,
     targetWeightMinKg: 52.0,
     targetWeightMaxKg: 53.0,
+    bodyFatPct: null,
+    activityLevel: 'moderately_active',
+    weeklyTrainingDays: 5,
+    fitnessGoal: 'fat_loss',
+    weightChangeRateKgPerWeek: 0.5,
     startDate: addDaysISO(todayIso, -13), // Week 2 active so trends & step progression feel natural
-    calorieTarget: 1450,
-    proteinTargetG: 105,
-    carbsTargetG: 150,
-    fatTargetG: 48,
+    calorieTarget: 1500,
+    proteinTargetG: 108,
+    carbsTargetG: 162,
+    fatTargetG: 47,
+    fibreTargetG: 25,
     waterTargetMl: 2200,
     stepTargetOverride: null,
     darkMode: false,
+    themeMode: 'system',
+    dailyRecapEnabled: true,
+    weeklyRecapEnabled: true,
+    recapAutoAdvance: true,
+    recapDurationSec: 7,
+    recapMotivationalEnabled: true,
     timerSoundEnabled: true,
     timerVibrationEnabled: true,
-    activityMultiplier: 1.425,
+    activityMultiplier: 1.55,
+  };
+
+  const plan = calculateComprehensivePlan(baseProfile, todayIso);
+  return {
+    ...baseProfile,
+    age: plan.calculatedAge,
+    calorieTarget: plan.recommendedCalories,
+    proteinTargetG: plan.macros.proteinG,
+    carbsTargetG: plan.macros.carbsG,
+    fatTargetG: plan.macros.fatG,
+    fibreTargetG: plan.recommendedFibreG,
+    waterTargetMl: plan.recommendedWaterMl,
   };
 }
 

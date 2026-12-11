@@ -1,0 +1,733 @@
+import { WEEKLY_WORKOUT_SPLIT } from '../data/workoutProgram';
+import type {
+  DayOfWeek,
+  ExerciseCategory,
+  ExercisePoseKey,
+  MuscleGroup,
+} from '../types/fitness';
+
+export type ExerciseIllustrationPlateKey =
+  | 'shoulder_press'
+  | 'bent_row'
+  | 'incline_press'
+  | 'lateral_raise'
+  | 'bicep_curl'
+  | 'tricep_extension'
+  | 'squat'
+  | 'rdl'
+  | 'hip_thrust'
+  | 'calf_raise'
+  | 'stationary_bike'
+  | 'treadmill_intervals'
+  | 'pullup'
+  | 'plank_ball'
+  | 'bulgarian_split_squat'
+  | 'kettlebell_swing';
+
+export interface MovementArrow {
+  id: string;
+  d: string;
+  color?: string;
+}
+
+export interface CalloutItem {
+  label: string;
+  lx: number;
+  ly: number;
+  tx: number;
+  ty: number;
+  align?: 'start' | 'end';
+  isSecondary?: boolean;
+}
+
+export interface ExerciseIllustrationSpec {
+  plateKey: ExerciseIllustrationPlateKey;
+  plateFilename: string;
+  alt: string;
+  startLabel: string;
+  finishLabel: string;
+  labelPosition?: 'top' | 'bottom';
+  variationLabel?: string;
+  isExactPlateMatch: boolean;
+  arrows: MovementArrow[];
+  callouts: CalloutItem[];
+}
+
+export interface CatalogExercise {
+  id: string;
+  name: string;
+  isAlternative: boolean;
+  parentPrimaryId?: string;
+  day: DayOfWeek;
+  workoutTitle: string;
+  category: ExerciseCategory;
+  equipment: string;
+  poseKey: ExercisePoseKey;
+  primaryMuscles: MuscleGroup[];
+  secondaryMuscles: MuscleGroup[];
+  sets: number;
+  repMin: number;
+  repMax: number;
+  repUnit: 'reps' | 'sec' | 'min';
+  recommendedWeightKg: number;
+  incrementKg: number;
+  restSeconds: number;
+  instructions: string[];
+  breathing: string;
+  commonMistakes: string[];
+  safetyTips: string[];
+  alternativeIds: string[];
+}
+
+export const MUSCLE_LABELS: Record<MuscleGroup, string> = {
+  shoulders: 'Deltoids (Shoulders)',
+  upper_back: 'Upper Back & Rhomboids',
+  lats: 'Latissimus Dorsi',
+  chest: 'Pectoralis Major',
+  biceps: 'Biceps Brachii',
+  triceps: 'Triceps Brachii',
+  forearms: 'Forearms & Brachioradialis',
+  core: 'Rectus Abdominis & Core',
+  glutes: 'Gluteus Maximus',
+  quads: 'Quadriceps',
+  hamstrings: 'Hamstrings',
+  calves: 'Gastrocnemius & Soleus',
+  cardio: 'Cardiorespiratory System',
+};
+
+export const PLATE_FILENAMES: Record<ExerciseIllustrationPlateKey, string> = {
+  shoulder_press: 'shoulder_press_anatomy_guide_1796810554555.jpg',
+  bent_row: 'bent_row_anatomy_guide_1796810555043.jpg',
+  incline_press: 'incline_db_press_guide_1796810881753.jpg',
+  lateral_raise: 'lateral_raise_db_guide_1796810880836.jpg',
+  bicep_curl: 'ez_bicep_curl_guide_1796810881774.jpg',
+  tricep_extension: 'tricep_extension_anatomy_guide_1796912127127.jpg',
+  squat: 'squat_anatomy_guide_1796810553260.jpg',
+  rdl: 'rdl_anatomy_guide_1796810552518.jpg',
+  hip_thrust: 'hip_thrust_anatomy_guide_1796912125366.jpg',
+  calf_raise: 'calf_raise_anatomy_guide_1796912130305.jpg',
+  stationary_bike: 'stationary_bike_guide_1796810883322.jpg',
+  treadmill_intervals: 'treadmill_intervals_anatomy_guide_1796912126905.jpg',
+  pullup: 'pullup_anatomy_guide_1796810555622.jpg',
+  plank_ball: 'plank_ball_anatomy_guide_1796912127542.jpg',
+  bulgarian_split_squat: 'bulgarian_split_squat_guide_1796810882693.jpg',
+  kettlebell_swing: 'kettlebell_swing_anatomy_guide_1796912126191.jpg',
+};
+
+interface PlateBaseTemplate {
+  plateKey: ExerciseIllustrationPlateKey;
+  alt: string;
+  startLabel: string;
+  finishLabel: string;
+  labelPosition?: 'top' | 'bottom';
+  arrows: MovementArrow[];
+  callouts: CalloutItem[];
+}
+
+const PLATE_TEMPLATES: Record<ExerciseIllustrationPlateKey, PlateBaseTemplate> = {
+  shoulder_press: {
+    plateKey: 'shoulder_press',
+    alt: 'Anatomical two-phase shoulder press guide on a female model highlighting deltoids in red and triceps in lighter red',
+    startLabel: '1. Starting Position',
+    finishLabel: '2. Overhead Lockout',
+    arrows: [{ id: 'press-up', d: 'M 738 232 L 738 118' }],
+    callouts: [
+      { label: 'Triceps Brachii', lx: 486, ly: 148, tx: 592, ty: 158, align: 'end', isSecondary: true },
+      { label: 'Anterior & Lateral Deltoid', lx: 486, ly: 205, tx: 626, ty: 208, align: 'end', isSecondary: false },
+      { label: 'Upper Pectorals', lx: 486, ly: 262, tx: 668, ty: 228, align: 'end', isSecondary: true },
+    ],
+  },
+  bent_row: {
+    plateKey: 'bent_row',
+    alt: 'Anatomical two-phase bent-over row guide on a female model highlighting rhomboids, posterior deltoids, lats, and biceps',
+    startLabel: '1. Hip-Hinge Start',
+    finishLabel: '2. Pull to Lower Ribs',
+    arrows: [{ id: 'row-pull', d: 'M 605 292 Q 618 250 634 224' }],
+    callouts: [
+      { label: 'Rhomboids & Mid-Traps', lx: 520, ly: 156, tx: 684, ty: 184, align: 'end', isSecondary: false },
+      { label: 'Posterior Deltoid', lx: 520, ly: 214, tx: 632, ty: 196, align: 'end', isSecondary: false },
+      { label: 'Latissimus Dorsi', lx: 520, ly: 274, tx: 674, ty: 238, align: 'end', isSecondary: false },
+      { label: 'Biceps Brachii', lx: 520, ly: 332, tx: 614, ty: 244, align: 'end', isSecondary: true },
+    ],
+  },
+  incline_press: {
+    plateKey: 'incline_press',
+    alt: 'Anatomical two-phase chest press guide on a female model highlighting pectoralis major and anterior deltoids in red and triceps in lighter red',
+    startLabel: '1. Lowered Start',
+    finishLabel: '2. Top Press Lockout',
+    arrows: [{ id: 'chest-press-up', d: 'M 744 252 L 744 142' }],
+    callouts: [
+      { label: 'Triceps Brachii', lx: 520, ly: 158, tx: 662, ty: 194, align: 'end', isSecondary: true },
+      { label: 'Anterior Deltoid', lx: 520, ly: 212, tx: 680, ty: 224, align: 'end', isSecondary: false },
+      { label: 'Pectoralis Major', lx: 520, ly: 264, tx: 706, ty: 236, align: 'end', isSecondary: false },
+    ],
+  },
+  lateral_raise: {
+    plateKey: 'lateral_raise',
+    alt: 'Anatomical two-phase lateral raise guide on a female model highlighting lateral deltoids in red and upper trapezius in lighter red',
+    startLabel: '1. Starting Position',
+    finishLabel: '2. Shoulder-Height Abduction',
+    labelPosition: 'top',
+    arrows: [
+      { id: 'lat-raise-l', d: 'M 548 250 Q 528 182 546 125' },
+      { id: 'lat-raise-r', d: 'M 784 250 Q 804 182 786 125' },
+    ],
+    callouts: [
+      { label: 'Upper Trapezius', lx: 586, ly: 96, tx: 658, ty: 126, align: 'end', isSecondary: true },
+      { label: 'Lateral Deltoid', lx: 604, ly: 248, tx: 640, ty: 134, align: 'end', isSecondary: false },
+    ],
+  },
+  bicep_curl: {
+    plateKey: 'bicep_curl',
+    alt: 'Anatomical two-phase bicep curl guide on a female model highlighting biceps brachii in red and forearm flexors in lighter red',
+    startLabel: '1. Full Arm Extension',
+    finishLabel: '2. Top Elbow Flexion',
+    arrows: [{ id: 'curl-arc', d: 'M 546 278 Q 530 232 562 198' }],
+    callouts: [
+      { label: 'Brachioradialis', lx: 506, ly: 232, tx: 626, ty: 222, align: 'end', isSecondary: true },
+      { label: 'Biceps Brachii', lx: 506, ly: 284, tx: 610, ty: 244, align: 'end', isSecondary: false },
+    ],
+  },
+  tricep_extension: {
+    plateKey: 'tricep_extension',
+    alt: 'Anatomical two-phase tricep extension guide on a female model highlighting triceps brachii in red and anterior deltoids and core in lighter red',
+    startLabel: '1. Bent-Elbow Stretch',
+    finishLabel: '2. Overhead Lockout',
+    arrows: [{ id: 'tri-ext-up', d: 'M 594 176 Q 584 115 612 68' }],
+    callouts: [
+      { label: 'Triceps Brachii', lx: 506, ly: 170, tx: 628, ty: 195, align: 'end', isSecondary: false },
+      { label: 'Anterior Deltoid', lx: 506, ly: 232, tx: 676, ty: 205, align: 'end', isSecondary: true },
+      { label: 'Core Stabilisers', lx: 506, ly: 294, tx: 672, ty: 318, align: 'end', isSecondary: true },
+    ],
+  },
+  squat: {
+    plateKey: 'squat',
+    alt: 'Anatomical two-phase squat guide on a female model highlighting quadriceps and glutes in red',
+    startLabel: '1. Starting Position',
+    finishLabel: '2. Parallel Squat Depth',
+    arrows: [{ id: 'squat-depth', d: 'M 744 190 L 744 298' }],
+    callouts: [
+      { label: 'Core & Spine Brace', lx: 526, ly: 318, tx: 668, ty: 318, align: 'end', isSecondary: true },
+      { label: 'Quadriceps', lx: 526, ly: 378, tx: 682, ty: 418, align: 'end', isSecondary: false },
+      { label: 'Gluteus Maximus', lx: 526, ly: 446, tx: 604, ty: 416, align: 'end', isSecondary: false },
+    ],
+  },
+  rdl: {
+    plateKey: 'rdl',
+    alt: 'Anatomical two-phase Romanian deadlift hip-hinge guide on a female model highlighting gluteus maximus, hamstrings, and calves',
+    startLabel: '1. Hip-Hinge Bottom',
+    finishLabel: '2. Standing Lockout',
+    arrows: [{ id: 'rdl-drive', d: 'M 695 292 L 695 210' }],
+    callouts: [
+      { label: 'Gluteus Maximus', lx: 560, ly: 248, tx: 724, ty: 288, align: 'end', isSecondary: false },
+      { label: 'Hamstrings', lx: 560, ly: 342, tx: 696, ty: 382, align: 'end', isSecondary: false },
+      { label: 'Gastrocnemius', lx: 560, ly: 432, tx: 684, ty: 468, align: 'end', isSecondary: true },
+    ],
+  },
+  hip_thrust: {
+    plateKey: 'hip_thrust',
+    alt: 'Anatomical two-phase hip thrust guide on a female model highlighting gluteus maximus in deep red and hamstrings and core in lighter red',
+    startLabel: '1. Lowered Hips',
+    finishLabel: '2. Horizontal Glute Lockout',
+    arrows: [{ id: 'thrust-up', d: 'M 665 448 L 665 366' }],
+    callouts: [
+      { label: 'Core Brace', lx: 525, ly: 245, tx: 642, ty: 315, align: 'end', isSecondary: true },
+      { label: 'Gluteus Maximus', lx: 515, ly: 495, tx: 668, ty: 416, align: 'end', isSecondary: false },
+      { label: 'Hamstrings', lx: 855, ly: 495, tx: 755, ty: 416, align: 'end', isSecondary: true },
+    ],
+  },
+  calf_raise: {
+    plateKey: 'calf_raise',
+    alt: 'Anatomical two-phase standing calf raise guide on a female model highlighting gastrocnemius and soleus in deep red',
+    startLabel: '1. Neutral Floor Stance',
+    finishLabel: '2. Peak Plantarflexion',
+    arrows: [{ id: 'calf-lift', d: 'M 744 548 L 744 482' }],
+    callouts: [
+      { label: 'Forearms (Grip)', lx: 530, ly: 256, tx: 612, ty: 245, align: 'end', isSecondary: true },
+      { label: 'Gastrocnemius & Soleus', lx: 530, ly: 468, tx: 636, ty: 462, align: 'end', isSecondary: false },
+    ],
+  },
+  stationary_bike: {
+    plateKey: 'stationary_bike',
+    alt: 'Anatomical two-phase upright stationary cycling guide on a female model highlighting primary quadriceps in red and secondary glutes and calves',
+    startLabel: '1. Top Pedal Stroke',
+    finishLabel: '2. Power Downstroke',
+    labelPosition: 'top',
+    arrows: [{ id: 'pedal-circle', d: 'M 652 385 A 42 42 0 1 1 698 422' }],
+    callouts: [
+      { label: 'Gluteus Maximus', lx: 502, ly: 294, tx: 586, ty: 298, align: 'end', isSecondary: true },
+      { label: 'Quadriceps', lx: 502, ly: 348, tx: 644, ty: 332, align: 'end', isSecondary: false },
+      { label: 'Gastrocnemius', lx: 502, ly: 416, tx: 644, ty: 416, align: 'end', isSecondary: true },
+    ],
+  },
+  treadmill_intervals: {
+    plateKey: 'treadmill_intervals',
+    alt: 'Anatomical two-phase incline treadmill running and walking guide on a female model highlighting quadriceps, glutes, hamstrings, and calves',
+    startLabel: '1. Drive Phase Stride',
+    finishLabel: '2. Push-Off & Extension',
+    labelPosition: 'top',
+    arrows: [{ id: 'treadmill-stride', d: 'M 548 418 L 620 400' }],
+    callouts: [
+      { label: 'Gluteus Maximus', lx: 874, ly: 270, tx: 726, ty: 292, align: 'end', isSecondary: true },
+      { label: 'Quadriceps', lx: 518, ly: 342, tx: 662, ty: 342, align: 'end', isSecondary: false },
+      { label: 'Hamstrings', lx: 874, ly: 356, tx: 744, ty: 360, align: 'end', isSecondary: true },
+      { label: 'Gastrocnemius', lx: 518, ly: 432, tx: 650, ty: 430, align: 'end', isSecondary: true },
+    ],
+  },
+  pullup: {
+    plateKey: 'pullup',
+    alt: 'Anatomical two-phase pull-up guide on a female model highlighting latissimus dorsi and upper back in red and biceps in lighter red',
+    startLabel: '1. Extended Dead Hang',
+    finishLabel: '2. Chin-Over-Bar Top',
+    arrows: [{ id: 'pullup-up', d: 'M 762 248 L 762 142' }],
+    callouts: [
+      { label: 'Rhomboids & Rear Delts', lx: 520, ly: 170, tx: 672, ty: 185, align: 'end', isSecondary: false },
+      { label: 'Latissimus Dorsi', lx: 520, ly: 242, tx: 702, ty: 236, align: 'end', isSecondary: false },
+      { label: 'Biceps Brachii', lx: 520, ly: 312, tx: 608, ty: 196, align: 'end', isSecondary: true },
+    ],
+  },
+  plank_ball: {
+    plateKey: 'plank_ball',
+    alt: 'Anatomical two-phase stability ball plank guide on a female model highlighting rectus abdominis and core in red and deltoids and glutes in lighter red',
+    startLabel: '1. Braced Forearm Plank',
+    finishLabel: '2. Controlled Stability Circle',
+    arrows: [{ id: 'plank-circle', d: 'M 790 360 A 38 22 0 1 1 838 360' }],
+    callouts: [
+      { label: 'Glutes (Hip Lock)', lx: 546, ly: 174, tx: 642, ty: 272, align: 'end', isSecondary: true },
+      { label: 'Deltoids (Stabilisers)', lx: 874, ly: 148, tx: 768, ty: 222, align: 'end', isSecondary: true },
+      { label: 'Rectus Abdominis & Core', lx: 640, ly: 432, tx: 692, ty: 302, align: 'end', isSecondary: false },
+    ],
+  },
+  bulgarian_split_squat: {
+    plateKey: 'bulgarian_split_squat',
+    alt: 'Anatomical two-phase split squat guide on a female model highlighting front-leg quadriceps and glutes',
+    startLabel: '1. Upright Stance',
+    finishLabel: '2. Split Squat Depth',
+    labelPosition: 'top',
+    arrows: [{ id: 'split-down', d: 'M 692 252 L 692 345' }],
+    callouts: [
+      { label: 'Quadriceps (Front)', lx: 470, ly: 332, tx: 568, ty: 388, align: 'end', isSecondary: false },
+      { label: 'Gluteus Maximus', lx: 470, ly: 386, tx: 618, ty: 374, align: 'end', isSecondary: false },
+      { label: 'Hamstrings', lx: 492, ly: 422, tx: 596, ty: 412, align: 'end', isSecondary: true },
+    ],
+  },
+  kettlebell_swing: {
+    plateKey: 'kettlebell_swing',
+    alt: 'Anatomical two-phase kettlebell swing hip-snap guide on a female model highlighting gluteus maximus and hamstrings in red and core and deltoids in lighter red',
+    startLabel: '1. Backswing Hip Hinge',
+    finishLabel: '2. Hip-Snap Chest Float',
+    arrows: [{ id: 'kb-arc', d: 'M 738 336 Q 798 286 815 206' }],
+    callouts: [
+      { label: 'Anterior Deltoid', lx: 520, ly: 190, tx: 622, ty: 198, align: 'end', isSecondary: true },
+      { label: 'Core Brace', lx: 520, ly: 288, tx: 646, ty: 290, align: 'end', isSecondary: true },
+      { label: 'Gluteus Maximus', lx: 520, ly: 382, tx: 604, ty: 382, align: 'end', isSecondary: false },
+      { label: 'Hamstrings', lx: 520, ly: 454, tx: 618, ty: 446, align: 'end', isSecondary: false },
+    ],
+  },
+};
+
+interface ExerciseIllustrationMapping {
+  plateKey: ExerciseIllustrationPlateKey;
+  isExactPlateMatch: boolean;
+  variationLabel?: string;
+  startLabel?: string;
+  finishLabel?: string;
+}
+
+const EXERCISE_PLATE_MAPPING: Record<string, ExerciseIllustrationMapping> = {
+  // Exact 1:1 biomechanical matches
+  'seated-db-shoulder-press': { plateKey: 'shoulder_press', isExactPlateMatch: true },
+  'bb-bent-over-row': { plateKey: 'bent_row', isExactPlateMatch: true },
+  'incline-db-press': { plateKey: 'incline_press', isExactPlateMatch: true },
+  'db-lateral-raise': { plateKey: 'lateral_raise', isExactPlateMatch: true },
+  'ez-bicep-curl': { plateKey: 'bicep_curl', isExactPlateMatch: true },
+  'db-oh-tricep-ext': { plateKey: 'tricep_extension', isExactPlateMatch: true },
+  'bb-back-squat': { plateKey: 'squat', isExactPlateMatch: true },
+  'bb-rdl': { plateKey: 'rdl', isExactPlateMatch: true },
+  'bb-hip-thrust': { plateKey: 'hip_thrust', isExactPlateMatch: true },
+  'db-calf-raise': { plateKey: 'calf_raise', isExactPlateMatch: true },
+  'bike-intervals': { plateKey: 'stationary_bike', isExactPlateMatch: true },
+  'bike-zone2-cooldown': {
+    plateKey: 'stationary_bike',
+    isExactPlateMatch: true,
+    variationLabel: 'Zone-2 conversational cadence',
+  },
+  'alt-bike-endurance': {
+    plateKey: 'stationary_bike',
+    isExactPlateMatch: true,
+    variationLabel: 'Steady tempo intervals (75–90 RPM)',
+  },
+  'treadmill-intervals': { plateKey: 'treadmill_intervals', isExactPlateMatch: true },
+  'alt-treadmill-walk-jog': {
+    plateKey: 'treadmill_intervals',
+    isExactPlateMatch: true,
+    variationLabel: 'Incline brisk-walk / jog variation',
+  },
+  'alt-treadmill-walk': {
+    plateKey: 'treadmill_intervals',
+    isExactPlateMatch: true,
+    variationLabel: 'Low-incline recovery walk',
+  },
+  'pullup-eccentric': { plateKey: 'pullup', isExactPlateMatch: true },
+  'ball-stir-the-pot': { plateKey: 'plank_ball', isExactPlateMatch: true },
+  'bulgarian-split-squat': { plateKey: 'bulgarian_split_squat', isExactPlateMatch: true },
+  'kb-swing': { plateKey: 'kettlebell_swing', isExactPlateMatch: true },
+  'alt-ez-row': {
+    plateKey: 'bent_row',
+    isExactPlateMatch: false,
+    variationLabel: 'Underhand EZ-bar row variation (supinated grip)',
+  },
+  'alt-db-rdl': {
+    plateKey: 'rdl',
+    isExactPlateMatch: false,
+    variationLabel: 'Dumbbell RDL variation (same hip-hinge pattern)',
+  },
+  'alt-db-calf-sat': {
+    plateKey: 'calf_raise',
+    isExactPlateMatch: true,
+  },
+
+  // Sibling biomechanical plates with clear variation cues
+  'alt-standing-bb-press': {
+    plateKey: 'shoulder_press',
+    isExactPlateMatch: false,
+    variationLabel: 'Standing barbell overhead press (brace glutes & ribs)',
+  },
+  'single-arm-db-row': {
+    plateKey: 'bent_row',
+    isExactPlateMatch: false,
+    variationLabel: 'Single-arm bench-supported row (same lat/rhomboid pull arc)',
+  },
+  'alt-kb-row': {
+    plateKey: 'bent_row',
+    isExactPlateMatch: false,
+    variationLabel: 'Single-arm 15 kg kettlebell row variation',
+  },
+  'alt-wallbar-inverted-row': {
+    plateKey: 'bent_row',
+    isExactPlateMatch: false,
+    variationLabel: 'Supine inverted row pulling chest toward fixed bar',
+  },
+  'incline-rear-delt-fly': {
+    plateKey: 'bent_row',
+    isExactPlateMatch: false,
+    variationLabel: 'Chest-supported wide rear-delt fly (same posterior delt/rhomboid line)',
+    startLabel: '1. Arms Extended Down',
+    finishLabel: '2. Wide Rear-Delt Sweep',
+  },
+  'alt-bent-rear-fly': {
+    plateKey: 'bent_row',
+    isExactPlateMatch: false,
+    variationLabel: 'Bent-over wide rear-delt fly variation',
+    startLabel: '1. Hinged Start',
+    finishLabel: '2. Wide Rear-Delt Sweep',
+  },
+  'alt-flat-bb-press': {
+    plateKey: 'incline_press',
+    isExactPlateMatch: false,
+    variationLabel: 'Flat barbell bench press (mid-chest press line)',
+  },
+  'db-floor-press': {
+    plateKey: 'incline_press',
+    isExactPlateMatch: false,
+    variationLabel: 'Supine floor press (floor stops upper arms at 45°)',
+    startLabel: '1. Upper Arms on Floor',
+    finishLabel: '2. Press Overhead',
+  },
+  'alt-flat-db-press': {
+    plateKey: 'incline_press',
+    isExactPlateMatch: false,
+    variationLabel: 'Flat bench dumbbell press variation',
+  },
+  'alt-seated-lat-raise': {
+    plateKey: 'lateral_raise',
+    isExactPlateMatch: false,
+    variationLabel: 'Seated strict variation (zero torso momentum)',
+  },
+  'alt-db-supinated-curl': {
+    plateKey: 'bicep_curl',
+    isExactPlateMatch: false,
+    variationLabel: 'Alternating supinated dumbbell curl variation',
+  },
+  'db-hammer-curl': {
+    plateKey: 'bicep_curl',
+    isExactPlateMatch: false,
+    variationLabel: 'Neutral palms-in hammer curl (targets brachioradialis + biceps)',
+  },
+  'alt-incline-db-curl': {
+    plateKey: 'bicep_curl',
+    isExactPlateMatch: false,
+    variationLabel: '45° incline curl variation (vertical upper-arm stretch)',
+  },
+  'ez-skullcrusher': {
+    plateKey: 'tricep_extension',
+    isExactPlateMatch: false,
+    variationLabel: 'Supine flat-bench EZ skullcrusher (same elbow extension line)',
+    startLabel: '1. Lower Behind Forehead',
+    finishLabel: '2. Full Elbow Lockout',
+  },
+  'alt-ez-tricep-ext': {
+    plateKey: 'tricep_extension',
+    isExactPlateMatch: false,
+    variationLabel: 'Supine EZ-bar tricep extension variation',
+    startLabel: '1. Lower Behind Crown',
+    finishLabel: '2. Full Elbow Lockout',
+  },
+  'alt-db-kickback': {
+    plateKey: 'tricep_extension',
+    isExactPlateMatch: false,
+    variationLabel: 'Hinged dumbbell tricep kickback (same 3-head tricep extension)',
+    startLabel: '1. 90° Pinned Upper Arm',
+    finishLabel: '2. Full Rear Extension',
+  },
+  'kb-goblet-squat': {
+    plateKey: 'squat',
+    isExactPlateMatch: false,
+    variationLabel: 'Front-loaded 15 kg kettlebell goblet squat (upright torso)',
+  },
+  'alt-kb-goblet-squat': {
+    plateKey: 'squat',
+    isExactPlateMatch: false,
+    variationLabel: 'Front-loaded 15 kg kettlebell goblet squat variation',
+  },
+  'alt-db-goblet-squat': {
+    plateKey: 'squat',
+    isExactPlateMatch: false,
+    variationLabel: 'Heavy dumbbell goblet squat held vertically at sternum',
+  },
+  'ball-wall-squat-hold': {
+    plateKey: 'squat',
+    isExactPlateMatch: false,
+    variationLabel: 'Isometric stability-ball wall squat hold at 90° knee bend',
+    startLabel: '1. Wall Ball Alignment',
+    finishLabel: '2. Isometric 90° Hold',
+  },
+  'alt-kb-rdl-single': {
+    plateKey: 'rdl',
+    isExactPlateMatch: false,
+    variationLabel: 'B-Stance kickstand kettlebell RDL (80% front-leg load)',
+  },
+  'alt-db-swing-rdl': {
+    plateKey: 'rdl',
+    isExactPlateMatch: false,
+    variationLabel: 'Wide sumo-stance dumbbell hinge variation',
+  },
+  'ball-hamstring-curl': {
+    plateKey: 'rdl',
+    isExactPlateMatch: false,
+    variationLabel: 'Supine floor hamstring curl on ball (posterior-chain anatomy)',
+    startLabel: '1. Elevated Bridge Extended',
+    finishLabel: '2. Curl Heels Under Hips',
+  },
+  'single-leg-hip-thrust': {
+    plateKey: 'hip_thrust',
+    isExactPlateMatch: false,
+    variationLabel: 'Single-leg unilateral hip thrust (opposite knee tucked)',
+  },
+  'alt-db-hip-thrust': {
+    plateKey: 'hip_thrust',
+    isExactPlateMatch: false,
+    variationLabel: 'Dumbbell / kettlebell balanced across hip crease',
+  },
+  'alt-b-stance-thrust': {
+    plateKey: 'hip_thrust',
+    isExactPlateMatch: false,
+    variationLabel: 'B-Stance kickstand hip thrust (80–90% drive on working heel)',
+  },
+  'alt-wallbar-single-calf': {
+    plateKey: 'calf_raise',
+    isExactPlateMatch: false,
+    variationLabel: 'Single-leg wall-bar calf raise variation',
+  },
+  'hanging-knee-raise': {
+    plateKey: 'pullup',
+    isExactPlateMatch: false,
+    variationLabel: 'Wall-bar / pull-up bar hang: curl pelvis & knees upward to chest',
+    startLabel: '1. Braced Bar Hang',
+    finishLabel: '2. Curl Pelvis & Knees Up',
+  },
+  'alt-floor-plank': {
+    plateKey: 'plank_ball',
+    isExactPlateMatch: false,
+    variationLabel: 'Floor RKC forearm plank (squeeze glutes & brace ribs)',
+    finishLabel: '2. Rigid Isometric Brace',
+  },
+  'alt-ball-crunch-deadbug': {
+    plateKey: 'plank_ball',
+    isExactPlateMatch: false,
+    variationLabel: 'Supine stability ball abdominal crunch (flex ribs to pelvis)',
+    startLabel: '1. Supine Ball Support',
+    finishLabel: '2. Rib-to-Pelvis Crunch',
+  },
+  'alt-db-pallof-twist': {
+    plateKey: 'plank_ball',
+    isExactPlateMatch: false,
+    variationLabel: 'Seated 10 kg Russian twist (rotational core control)',
+    startLabel: '1. Hinged Tall Spine',
+    finishLabel: '2. Rotate Ribcage',
+  },
+  'alt-reverse-lunge': {
+    plateKey: 'bulgarian_split_squat',
+    isExactPlateMatch: false,
+    variationLabel: 'Floor-stepped dumbbell reverse lunge (same unilateral pattern)',
+    startLabel: '1. Upright Step Back',
+    finishLabel: '2. Vertical Shin Split',
+  },
+  'kb-suitcase-carry': {
+    plateKey: 'kettlebell_swing',
+    isExactPlateMatch: false,
+    variationLabel: 'Single-arm upright suitcase hold & march (anti-lateral flexion)',
+    startLabel: '1. Tall Upright Brace',
+    finishLabel: '2. Single-Knee March',
+  },
+};
+
+export function flattenExerciseLibrary(): CatalogExercise[] {
+  const list: CatalogExercise[] = [];
+  for (const plan of WEEKLY_WORKOUT_SPLIT) {
+    for (const ex of plan.exercises) {
+      list.push({
+        id: ex.id,
+        name: ex.name,
+        isAlternative: false,
+        day: plan.day,
+        workoutTitle: plan.title,
+        category: ex.category,
+        equipment: ex.equipment,
+        poseKey: ex.poseKey,
+        primaryMuscles: ex.primaryMuscles,
+        secondaryMuscles: ex.secondaryMuscles,
+        sets: ex.sets,
+        repMin: ex.repMin,
+        repMax: ex.repMax,
+        repUnit: ex.repUnit,
+        recommendedWeightKg: ex.recommendedWeightKg,
+        incrementKg: ex.incrementKg,
+        restSeconds: ex.restSeconds,
+        instructions: ex.instructions,
+        breathing: ex.breathing,
+        commonMistakes: ex.commonMistakes,
+        safetyTips: ex.safetyTips,
+        alternativeIds: ex.alternatives.map((a) => a.id),
+      });
+
+      for (const alt of ex.alternatives) {
+        list.push({
+          id: alt.id,
+          name: alt.name,
+          isAlternative: true,
+          parentPrimaryId: ex.id,
+          day: plan.day,
+          workoutTitle: plan.title,
+          category: ex.category,
+          equipment: alt.equipment,
+          poseKey: alt.poseKey,
+          primaryMuscles: alt.primaryMuscles ?? ex.primaryMuscles,
+          secondaryMuscles: alt.secondaryMuscles ?? ex.secondaryMuscles,
+          sets: ex.sets,
+          repMin: ex.repMin,
+          repMax: ex.repMax,
+          repUnit: ex.repUnit,
+          recommendedWeightKg: ex.recommendedWeightKg,
+          incrementKg: ex.incrementKg,
+          restSeconds: ex.restSeconds,
+          instructions: alt.instructions,
+          breathing: alt.breathing,
+          commonMistakes: alt.commonMistakes,
+          safetyTips: alt.safetyTips,
+          alternativeIds: [ex.id, ...ex.alternatives.filter((o) => o.id !== alt.id).map((o) => o.id)],
+        });
+      }
+    }
+  }
+  return list;
+}
+
+const CATALOG_CACHE: CatalogExercise[] = flattenExerciseLibrary();
+const CATALOG_MAP = new Map<string, CatalogExercise>(CATALOG_CACHE.map((c) => [c.id, c]));
+
+export function findCatalogExerciseById(id: string): CatalogExercise | undefined {
+  return CATALOG_MAP.get(id);
+}
+
+export function getSameMuscleAlternatives(exerciseId: string): CatalogExercise[] {
+  const target = CATALOG_MAP.get(exerciseId);
+  if (!target) return [];
+
+  const results: CatalogExercise[] = [];
+  const seen = new Set<string>([exerciseId]);
+
+  for (const directId of target.alternativeIds) {
+    const match = CATALOG_MAP.get(directId);
+    if (match && !seen.has(match.id)) {
+      results.push(match);
+      seen.add(match.id);
+    }
+  }
+
+  for (const candidate of CATALOG_CACHE) {
+    if (seen.has(candidate.id)) continue;
+    const sharesPrimary = candidate.primaryMuscles.some((m) => target.primaryMuscles.includes(m));
+    if (sharesPrimary) {
+      results.push(candidate);
+      seen.add(candidate.id);
+      if (results.length >= 4) break;
+    }
+  }
+
+  return results;
+}
+
+export function filterExerciseLibrary(opts: {
+  query?: string;
+  category?: ExerciseCategory | 'all';
+  muscle?: MuscleGroup | 'all';
+}): CatalogExercise[] {
+  const q = (opts.query ?? '').trim().toLowerCase();
+  const cat = opts.category ?? 'all';
+  const mus = opts.muscle ?? 'all';
+
+  return CATALOG_CACHE.filter((ex) => {
+    if (cat !== 'all' && ex.category !== cat) return false;
+    if (
+      mus !== 'all' &&
+      !ex.primaryMuscles.includes(mus) &&
+      !ex.secondaryMuscles.includes(mus)
+    ) {
+      return false;
+    }
+    if (q) {
+      const hay = [
+        ex.name,
+        ex.equipment,
+        ex.workoutTitle,
+        ex.day,
+        ...ex.primaryMuscles.map((m) => MUSCLE_LABELS[m]),
+        ...ex.secondaryMuscles.map((m) => MUSCLE_LABELS[m]),
+      ]
+        .join(' ')
+        .toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+}
+
+export function getExerciseIllustrationSpec(exerciseId: string): ExerciseIllustrationSpec | undefined {
+  const mapping = EXERCISE_PLATE_MAPPING[exerciseId];
+  if (!mapping) return undefined;
+  const tpl = PLATE_TEMPLATES[mapping.plateKey];
+  if (!tpl) return undefined;
+  return {
+    plateKey: mapping.plateKey,
+    plateFilename: PLATE_FILENAMES[mapping.plateKey],
+    alt: tpl.alt,
+    startLabel: mapping.startLabel ?? tpl.startLabel,
+    finishLabel: mapping.finishLabel ?? tpl.finishLabel,
+    labelPosition: tpl.labelPosition,
+    variationLabel: mapping.variationLabel,
+    isExactPlateMatch: mapping.isExactPlateMatch,
+    arrows: tpl.arrows,
+    callouts: tpl.callouts,
+  };
+}

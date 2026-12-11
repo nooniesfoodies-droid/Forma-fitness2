@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import type { NavSection } from '../types/fitness';
 import { useApp } from '../context/AppContext';
+import { formatTargetWeightLabel } from '../utils/calculations';
 import { PWAInstallButton } from './PWAInstallButton';
 
 interface NavItem {
@@ -45,6 +46,7 @@ export const NavigationShell: React.FC<{ children: React.ReactNode }> = ({ child
     activeSection,
     setActiveSection,
     data,
+    resolvedDarkMode,
     updateProfile,
     selectedDate,
     setSelectedDate,
@@ -52,6 +54,11 @@ export const NavigationShell: React.FC<{ children: React.ReactNode }> = ({ child
     setIsWorkoutActiveScreen,
   } = useApp();
   const [moreOpen, setMoreOpen] = useState(false);
+
+  const toggleQuickTheme = () => {
+    const nextMode = resolvedDarkMode ? 'light' : 'dark';
+    updateProfile({ themeMode: nextMode, darkMode: nextMode === 'dark' });
+  };
 
   const currentItem = ALL_NAV_ITEMS.find((i) => i.id === activeSection) ?? ALL_NAV_ITEMS[0];
 
@@ -114,14 +121,14 @@ export const NavigationShell: React.FC<{ children: React.ReactNode }> = ({ child
             </button>
           )}
           <div className="flex items-center justify-between text-xs text-[#6B7280] dark:text-[#9CA3AF]">
-            <span>{data.profile.heightCm} cm · Goal {data.profile.targetWeightMinKg}–{data.profile.targetWeightMaxKg} kg</span>
+            <span>{data.profile.heightCm} cm · Goal {formatTargetWeightLabel(data.profile)}</span>
             <button
               type="button"
-              aria-label={data.profile.darkMode ? 'Switch to light mode' : 'Switch to dark mode'}
-              onClick={() => updateProfile({ darkMode: !data.profile.darkMode })}
+              aria-label={resolvedDarkMode ? 'Switch to light mode' : 'Switch to dark mode'}
+              onClick={toggleQuickTheme}
               className="p-2 rounded-lg hover:bg-[#F5F3EF] dark:hover:bg-[#1C2029]"
             >
-              {data.profile.darkMode ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+              {resolvedDarkMode ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
             </button>
           </div>
         </div>
@@ -130,13 +137,16 @@ export const NavigationShell: React.FC<{ children: React.ReactNode }> = ({ child
       {/* Main Column */}
       <div className="flex-1 min-w-0 flex flex-col">
         {/* Compact Sticky Top Header (48px mobile / 56px desktop — keeps sticky surface well under 15% cap) */}
-        <header className="sticky top-0 z-30 h-12 lg:h-14 bg-[#FAF9F7]/90 dark:bg-[#0F1115]/90 backdrop-blur-md border-b border-[#E6E3DD] dark:border-[#262A34] px-4 lg:px-8 flex items-center justify-between gap-4">
+        <header className="sticky top-0 z-30 h-12 lg:h-14 bg-[#FAF9F7]/92 dark:bg-[#0F1115]/92 backdrop-blur-sm border-b border-[#E6E3DD] dark:border-[#262A34] px-4 lg:px-8 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
             <span className="lg:hidden font-display text-base font-bold tracking-tight whitespace-nowrap shrink-0">
               Forma
             </span>
             <span className="lg:hidden text-[#D1CEC7] dark:text-[#333844]" aria-hidden="true">/</span>
-            <h1 className="text-sm lg:text-base font-semibold truncate">{currentItem.label}</h1>
+            <h1 className="text-sm lg:text-base font-semibold truncate">
+              <span className="sm:hidden">{currentItem.shortLabel}</span>
+              <span className="hidden sm:inline">{currentItem.label}</span>
+            </h1>
           </div>
 
           <div className="flex items-center gap-2.5 shrink-0">
@@ -150,24 +160,27 @@ export const NavigationShell: React.FC<{ children: React.ReactNode }> = ({ child
               onChange={(e) => {
                 if (e.target.value) setSelectedDate(e.target.value);
               }}
-              className="rounded-lg border border-[#E6E3DD] dark:border-[#262A34] bg-white dark:bg-[#171A21] px-2.5 py-1 text-xs font-mono tabular-nums text-[#18191B] dark:text-[#F3F4F6]"
+              className="rounded-xl border border-[#E6E3DD] dark:border-[#262A34] bg-white dark:bg-[#171A21] px-2.5 py-1 text-xs font-mono tabular-nums text-[#18191B] dark:text-[#F3F4F6]"
             />
             <div className="hidden sm:block">
               <PWAInstallButton variant="compact" />
             </div>
             <button
               type="button"
-              aria-label={data.profile.darkMode ? 'Switch to light mode' : 'Switch to dark mode'}
-              onClick={() => updateProfile({ darkMode: !data.profile.darkMode })}
+              aria-label={resolvedDarkMode ? 'Switch to light mode' : 'Switch to dark mode'}
+              onClick={toggleQuickTheme}
               className="lg:hidden min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg text-[#525866] dark:text-[#A1A7B3]"
             >
-              {data.profile.darkMode ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+              {resolvedDarkMode ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
             </button>
           </div>
         </header>
 
         {/* Scrollable Content */}
-        <main className="flex-1 px-4 lg:px-8 py-5 pb-24 lg:pb-10 max-w-6xl w-full mx-auto">
+        <main
+          key={activeSection}
+          className="flex-1 px-4 lg:px-8 py-6 pb-24 lg:pb-12 max-w-6xl w-full mx-auto forma-view-enter"
+        >
           {children}
         </main>
       </div>

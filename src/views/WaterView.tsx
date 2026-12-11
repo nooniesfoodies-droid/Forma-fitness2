@@ -47,7 +47,7 @@ export const WaterView: React.FC = () => {
     <div className="space-y-6">
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
         {/* Hydration Summary & 1-Tap Controls */}
-        <section className="lg:col-span-6 rounded-2xl border border-[#E6E3DD] dark:border-[#262A34] bg-white dark:bg-[#171A21] p-5 sm:p-6 space-y-5">
+        <section className="lg:col-span-6 rounded-3xl border border-[#E6E3DD] dark:border-[#262A34] bg-white dark:bg-[#171A21] shadow-[0_2px_12px_-4px_rgba(24,25,27,0.04)] p-5 sm:p-6 space-y-5">
           <div className="flex items-center gap-5">
             <ProgressRing
               percent={pct}
@@ -113,7 +113,7 @@ export const WaterView: React.FC = () => {
         </section>
 
         {/* Weekly Hydration History Chart */}
-        <section className="lg:col-span-6 rounded-2xl border border-[#E6E3DD] dark:border-[#262A34] bg-white dark:bg-[#171A21] p-5 sm:p-6 space-y-4">
+        <section className="lg:col-span-6 rounded-3xl border border-[#E6E3DD] dark:border-[#262A34] bg-white dark:bg-[#171A21] shadow-[0_2px_12px_-4px_rgba(24,25,27,0.04)] p-5 sm:p-6 space-y-4">
           <div className="flex items-center justify-between">
             <h3 className="text-base font-semibold">7-Day Hydration History</h3>
             <span className="text-xs text-[#6B7280] dark:text-[#9CA3AF]">
@@ -130,7 +130,7 @@ export const WaterView: React.FC = () => {
       </div>
 
       {/* Today's Water Entries */}
-      <section className="rounded-2xl border border-[#E6E3DD] dark:border-[#262A34] bg-white dark:bg-[#171A21] overflow-hidden">
+      <section className="rounded-3xl border border-[#E6E3DD] dark:border-[#262A34] bg-white dark:bg-[#171A21] shadow-[0_2px_12px_-4px_rgba(24,25,27,0.04)] overflow-hidden">
         <div className="px-5 py-3.5 border-b border-[#E6E3DD] dark:border-[#262A34] flex items-center justify-between">
           <h3 className="text-sm font-semibold">Entries for {selectedDate}</h3>
           <span className="text-xs font-mono tabular-nums text-[#6B7280]">

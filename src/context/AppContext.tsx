@@ -1,5 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import {
+  buildSnapshotFromProfile,
   createFreshDayOneData,
   loadAppDataFromIDB,
   saveAppDataToIDB,
@@ -8,6 +9,7 @@ import {
 import type {
   ActiveWorkoutDraft,
   ActivityLogEntry,
+  CustomWorkoutPlan,
   DayOfWeek,
   FoodLogEntry,
   MealType,
@@ -21,8 +23,14 @@ import type {
   WeightLogEntry,
   WorkoutSession,
 } from '../types/fitness';
-import { formatDateISO, getDayOfWeekFromISO } from '../utils/calculations';
+import { addDaysISO, formatDateISO, getDayOfWeekFromISO } from '../utils/calculations';
 import { getWorkoutPlanForDay } from '../data/workoutProgram';
+import { findCatalogExerciseById } from '../utils/exerciseLibrary';
+
+export type ActiveRecapRequest =
+  | { kind: 'daily'; dateIso: string }
+  | { kind: 'weekly'; weekStartIso: string; weekEndIso: string }
+  | null;
 
 interface AppContextValue {
   isReady: boolean;
@@ -34,6 +42,18 @@ interface AppContextValue {
   isWorkoutActiveScreen: boolean;
   setIsWorkoutActiveScreen: (open: boolean) => void;
   todayIso: string;
+  resolvedDarkMode: boolean;
+
+  // Recap viewer controls
+  activeRecap: ActiveRecapRequest;
+  openDailyRecap: (dateIso?: string) => void;
+  openWeeklyRecap: (weekStartIso?: string) => void;
+  closeRecap: () => void;
+
+  // Exercise Form Detail Modal controls
+  inspectedExerciseId: string | null;
+  openExerciseDetail: (exerciseId: string) => void;
+  closeExerciseDetail: () => void;
 
   // Actions
   updateProfile: (patch: Partial<UserProfile>) => void;
@@ -50,6 +70,10 @@ interface AppContextValue {
   deleteWaterEntry: (id: string) => void;
 
   startWorkout: (day: DayOfWeek) => void;
+  startCustomWorkout: (planId: string) => void;
+  createCustomWorkout: (plan: Omit<CustomWorkoutPlan, 'id' | 'createdAt' | 'updatedAt'>) => string;
+  updateCustomWorkout: (id: string, patch: Partial<Omit<CustomWorkoutPlan, 'id' | 'createdAt'>>) => void;
+  deleteCustomWorkout: (id: string) => void;
   updateActiveDraft: (updater: (prev: ActiveWorkoutDraft) => ActiveWorkoutDraft, immediate?: boolean) => void;
   finishActiveWorkout: () => void;
   cancelActiveWorkout: () => void;
@@ -144,6 +168,8 @@ function reconcileActiveDraftElapsed(draft: ActiveWorkoutDraft): ActiveWorkoutDr
   };
 }
 
+import { getPreviousCompletedWeekRange, isMondayISO } from '../utils/recapEngine';
+
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [todayIso] = useState(() => formatDateISO());
   const [selectedDate, setSelectedDate] = useState<string>(() => formatDateISO());
@@ -151,9 +177,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [isWorkoutActiveScreen, setIsWorkoutActiveScreenState] = useState(false);
   const [isReady, setIsReady] = useState(false);
   const [data, setData] = useState<FullAppData | null>(null);
+  const [activeRecap, setActiveRecap] = useState<ActiveRecapRequest>(null);
+  const [inspectedExerciseId, setInspectedExerciseId] = useState<string | null>(null);
+  const [systemPrefersDark, setSystemPrefersDark] = useState<boolean>(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return false;
+    return window.matchMedia('(prefers-color-scheme: dark)').matches;
+  });
 
   const persistTimerRef = useRef<number | null>(null);
   const latestDataRef = useRef<FullAppData | null>(null);
+  const autoRecapCheckedRef = useRef(false);
 
   const setIsWorkoutActiveScreen = useCallback((open: boolean) => {
     setIsWorkoutActiveScreenState(open);
@@ -166,6 +199,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     } catch {
       // Ignore sessionStorage unavailable
     }
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return;
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    const onChange = (e: MediaQueryListEvent) => setSystemPrefersDark(e.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
   }, []);
 
   useEffect(() => {
@@ -194,10 +235,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     };
   }, []);
 
+  const resolvedDarkMode = data
+    ? data.profile.themeMode === 'dark' ||
+      (data.profile.themeMode === 'system' && systemPrefersDark)
+    : false;
+
   useEffect(() => {
     if (!data) return;
-    document.documentElement.classList.toggle('dark', Boolean(data.profile.darkMode));
-  }, [data?.profile.darkMode]);
+    document.documentElement.classList.toggle('dark', resolvedDarkMode);
+  }, [data, resolvedDarkMode]);
 
   useEffect(() => {
     const flushPending = () => {
@@ -238,11 +284,149 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     });
   }, []);
 
+  // Auto-open Weekly Recap on Monday mornings OR Daily Morning Recap once per calendar day
+  useEffect(() => {
+    if (!isReady || !data || autoRecapCheckedRef.current) return;
+    autoRecapCheckedRef.current = true;
+
+    const searchParams =
+      typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
+    if (searchParams?.get('autostart') === '1') return;
+    if (data.activeWorkoutDraft && isWorkoutActiveScreen) return;
+
+    const { profile, recapState } = data;
+    const prevWeek = getPreviousCompletedWeekRange(todayIso);
+    const yesterdayIso = addDaysISO(todayIso, -1);
+
+    if (
+      isMondayISO(todayIso) &&
+      profile.weeklyRecapEnabled &&
+      recapState.lastWeeklyShownWeekStart !== prevWeek.startIso
+    ) {
+      setActiveRecap({
+        kind: 'weekly',
+        weekStartIso: prevWeek.startIso,
+        weekEndIso: prevWeek.endIso,
+      });
+      mutateData(
+        (prev) => ({
+          ...prev,
+          recapState: {
+            ...prev.recapState,
+            lastWeeklyShownWeekStart: prevWeek.startIso,
+            lastDailyShownOnDate: todayIso,
+            lastDailyRecapDate: yesterdayIso,
+          },
+        }),
+        true,
+      );
+      return;
+    }
+
+    if (profile.dailyRecapEnabled && recapState.lastDailyShownOnDate !== todayIso) {
+      setActiveRecap({ kind: 'daily', dateIso: yesterdayIso });
+      mutateData(
+        (prev) => ({
+          ...prev,
+          recapState: {
+            ...prev.recapState,
+            lastDailyShownOnDate: todayIso,
+            lastDailyRecapDate: yesterdayIso,
+          },
+        }),
+        true,
+      );
+    }
+  }, [isReady, data, todayIso, isWorkoutActiveScreen, mutateData]);
+
+  const openDailyRecap = useCallback(
+    (dateIso?: string) => {
+      const targetIso = dateIso ?? addDaysISO(todayIso, -1);
+      setActiveRecap({ kind: 'daily', dateIso: targetIso });
+    },
+    [todayIso],
+  );
+
+  const openWeeklyRecap = useCallback(
+    (weekStartIso?: string) => {
+      const range = weekStartIso
+        ? {
+            startIso: weekStartIso,
+            endIso: addDaysISO(weekStartIso, 6),
+          }
+        : getPreviousCompletedWeekRange(todayIso);
+      setActiveRecap({
+        kind: 'weekly',
+        weekStartIso: range.startIso,
+        weekEndIso: range.endIso,
+      });
+    },
+    [todayIso],
+  );
+
+  const closeRecap = useCallback(() => {
+    setActiveRecap(null);
+  }, []);
+
+  const openExerciseDetail = useCallback((exerciseId: string) => {
+    setInspectedExerciseId(exerciseId);
+  }, []);
+
+  const closeExerciseDetail = useCallback(() => {
+    setInspectedExerciseId(null);
+  }, []);
+
   const updateProfile = useCallback(
     (patch: Partial<UserProfile>) => {
-      mutateData((prev) => ({ ...prev, profile: { ...prev.profile, ...patch } }), true);
+      mutateData((prev) => {
+        const nextThemeMode =
+          patch.themeMode !== undefined
+            ? patch.themeMode
+            : patch.darkMode !== undefined
+            ? patch.darkMode
+              ? 'dark'
+              : 'light'
+            : prev.profile.themeMode;
+
+        const nextDarkBool =
+          nextThemeMode === 'dark'
+            ? true
+            : nextThemeMode === 'light'
+            ? false
+            : patch.darkMode ?? prev.profile.darkMode;
+
+        const nextProfile: UserProfile = {
+          ...prev.profile,
+          ...patch,
+          themeMode: nextThemeMode,
+          darkMode: nextDarkBool,
+        };
+
+        const targetChanged =
+          patch.calorieTarget !== undefined ||
+          patch.proteinTargetG !== undefined ||
+          patch.carbsTargetG !== undefined ||
+          patch.fatTargetG !== undefined ||
+          patch.fibreTargetG !== undefined ||
+          patch.waterTargetMl !== undefined;
+
+        let nextTargetHistory = prev.targetHistory;
+        if (targetChanged) {
+          const snap = buildSnapshotFromProfile(nextProfile, todayIso);
+          const filtered = prev.targetHistory.filter((h) => h.effectiveDate !== todayIso);
+          nextTargetHistory = [...filtered, snap].sort((a, b) =>
+            a.effectiveDate.localeCompare(b.effectiveDate),
+          );
+        }
+
+        return {
+          ...prev,
+          profile: nextProfile,
+          targetHistory: nextTargetHistory,
+        };
+      }, true);
     },
-    [mutateData],
+    [mutateData, todayIso],
   );
 
   const addFoodEntry = useCallback(
@@ -369,7 +553,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         .filter((s) => s.status === 'completed')
         .sort((a, b) => b.date.localeCompare(a.date));
       for (const session of completed) {
-        const match = session.exercises.find((e) => e.exerciseId === exerciseId && !e.skipped);
+        const match = session.exercises.find(
+          (e) => (e.exerciseId === exerciseId || e.replacedWithId === exerciseId) && !e.skipped,
+        );
         if (match) return match;
       }
       return null;
@@ -458,6 +644,125 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     [mutateData],
   );
 
+  const createCustomWorkout = useCallback(
+    (plan: Omit<CustomWorkoutPlan, 'id' | 'createdAt' | 'updatedAt'>): string => {
+      const id = makeId('cw');
+      const now = new Date().toISOString();
+      const full: CustomWorkoutPlan = {
+        ...plan,
+        id,
+        createdAt: now,
+        updatedAt: now,
+      };
+      mutateData((prev) => ({ ...prev, customWorkouts: [full, ...prev.customWorkouts] }), true);
+      return id;
+    },
+    [mutateData],
+  );
+
+  const updateCustomWorkout = useCallback(
+    (id: string, patch: Partial<Omit<CustomWorkoutPlan, 'id' | 'createdAt'>>) => {
+      const now = new Date().toISOString();
+      mutateData(
+        (prev) => ({
+          ...prev,
+          customWorkouts: prev.customWorkouts.map((cw) =>
+            cw.id === id ? { ...cw, ...patch, updatedAt: now } : cw,
+          ),
+        }),
+        true,
+      );
+    },
+    [mutateData],
+  );
+
+  const deleteCustomWorkout = useCallback(
+    (id: string) => {
+      mutateData(
+        (prev) => ({
+          ...prev,
+          customWorkouts: prev.customWorkouts.filter((cw) => cw.id !== id),
+        }),
+        true,
+      );
+    },
+    [mutateData],
+  );
+
+  const startCustomWorkout = useCallback(
+    (planId: string) => {
+      if (!data) return;
+      const customPlan = data.customWorkouts.find((cw) => cw.id === planId);
+      if (!customPlan || customPlan.exercises.length === 0) return;
+
+      const sessionExercises: SessionExerciseLog[] = customPlan.exercises
+        .map((cfg) => {
+          const catalogEx = findCatalogExerciseById(cfg.exerciseId);
+          if (!catalogEx) return null;
+          const prevPerf = getLastExercisePerformance(catalogEx.id);
+          const lastCompleted = prevPerf?.sets.filter((s) => s.completed) ?? [];
+          const allAtMax =
+            lastCompleted.length >= cfg.sets &&
+            catalogEx.repUnit === 'reps' &&
+            lastCompleted.every((s) => s.reps >= cfg.repMax);
+          const baseWeight =
+            lastCompleted.length > 0
+              ? Math.max(...lastCompleted.map((s) => s.weightKg)) +
+                (allAtMax ? catalogEx.incrementKg : 0)
+              : catalogEx.recommendedWeightKg;
+          const targetRep = allAtMax ? cfg.repMin : cfg.repMax;
+
+          return {
+            exerciseId: catalogEx.id,
+            exerciseName: catalogEx.name,
+            category: catalogEx.category,
+            restSeconds: cfg.restSeconds,
+            repUnit: catalogEx.repUnit,
+            skipped: false,
+            sets: Array.from({ length: cfg.sets }, (_, i) => ({
+              setNumber: i + 1,
+              targetReps: targetRep,
+              reps: allAtMax ? cfg.repMin : lastCompleted[i]?.reps ?? cfg.repMin,
+              weightKg: Math.round(baseWeight * 10) / 10,
+              completed: false,
+            })),
+          } as SessionExerciseLog;
+        })
+        .filter((x): x is SessionExerciseLog => x !== null);
+
+      if (sessionExercises.length === 0) return;
+
+      const dayOfSelected = getDayOfWeekFromISO(selectedDate);
+      const session: WorkoutSession = {
+        id: makeId('ws'),
+        date: selectedDate,
+        day: dayOfSelected,
+        workoutTitle: customPlan.title,
+        customPlanId: customPlan.id,
+        startedAt: new Date().toISOString(),
+        elapsedSeconds: 0,
+        status: 'in_progress',
+        exercises: sessionExercises,
+      };
+
+      const draft: ActiveWorkoutDraft = {
+        session,
+        currentExerciseIdx: 0,
+        currentSetIdx: 0,
+        isPaused: false,
+        restRemainingSec: 0,
+        restTotalSec: 0,
+        isResting: false,
+        lastTickAt: Date.now(),
+      };
+
+      mutateData((prev) => ({ ...prev, activeWorkoutDraft: draft }), true);
+      setActiveSection('workout');
+      setIsWorkoutActiveScreen(true);
+    },
+    [data, getLastExercisePerformance, mutateData, selectedDate, setIsWorkoutActiveScreen],
+  );
+
   const finishActiveWorkout = useCallback(() => {
     mutateData((prev) => {
       if (!prev.activeWorkoutDraft) return prev;
@@ -466,9 +771,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         status: 'completed',
         finishedAt: new Date().toISOString(),
       };
-      // If cardio day, also mark activity log cardioCompleted
+      // If cardio day or workout contained cardio exercise, also mark activity log cardioCompleted
       const existingAct = prev.activityLogs.find((a) => a.date === finished.date);
-      const isCardio = finished.day === 'Wednesday' || finished.day === 'Friday';
+      const isCardio =
+        finished.day === 'Wednesday' ||
+        finished.day === 'Friday' ||
+        finished.exercises.some((e) => !e.skipped && e.category === 'cardio');
       const nextActivities = isCardio
         ? existingAct
           ? prev.activityLogs.map((a) =>
@@ -657,6 +965,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         isWorkoutActiveScreen,
         setIsWorkoutActiveScreen,
         todayIso,
+        resolvedDarkMode,
+        activeRecap,
+        openDailyRecap,
+        openWeeklyRecap,
+        closeRecap,
+        inspectedExerciseId,
+        openExerciseDetail,
+        closeExerciseDetail,
         updateProfile,
         addFoodEntry,
         updateFoodEntry,
@@ -669,6 +985,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         updateWaterEntry,
         deleteWaterEntry,
         startWorkout,
+        startCustomWorkout,
+        createCustomWorkout,
+        updateCustomWorkout,
+        deleteCustomWorkout,
         updateActiveDraft,
         finishActiveWorkout,
         cancelActiveWorkout,

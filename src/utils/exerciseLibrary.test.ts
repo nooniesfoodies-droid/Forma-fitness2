@@ -1,0 +1,97 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import test from 'node:test';
+import { validateBackupJson, createFreshDayOneData } from '../db/idb';
+import {
+  filterExerciseLibrary,
+  findCatalogExerciseById,
+  flattenExerciseLibrary,
+  getExerciseIllustrationSpec,
+  getSameMuscleAlternatives,
+  PLATE_FILENAMES,
+} from './exerciseLibrary';
+
+test('Exercise library contains all 56 exercises (28 primary + 28 alternatives)', () => {
+  const catalog = flattenExerciseLibrary();
+  const primary = catalog.filter((e) => !e.isAlternative);
+  const alt = catalog.filter((e) => e.isAlternative);
+  assert.equal(catalog.length, 56);
+  assert.equal(primary.length, 28);
+  assert.equal(alt.length, 28);
+
+  // Every ID must be unique
+  const uniqueIds = new Set(catalog.map((e) => e.id));
+  assert.equal(uniqueIds.size, 56);
+});
+
+test('100% of exercises have verified local .jpg illustrations, arrows, breathing, mistakes, and safety tips', () => {
+  const catalog = flattenExerciseLibrary();
+  const imgDir = path.resolve(process.cwd(), 'src/assets/images');
+
+  for (const filename of Object.values(PLATE_FILENAMES)) {
+    const filePath = path.join(imgDir, filename);
+    assert.equal(fs.existsSync(filePath), true, `Missing image plate file: ${filename}`);
+  }
+
+  for (const ex of catalog) {
+    const spec = getExerciseIllustrationSpec(ex.id);
+    assert.ok(spec, `Missing illustration spec for ${ex.id}`);
+    const fullPath = path.join(imgDir, spec.plateFilename);
+    assert.equal(fs.existsSync(fullPath), true, `Missing plate file for ${ex.id}: ${spec.plateFilename}`);
+    assert.ok(spec.arrows.length > 0, `Missing directional arrow for ${ex.id}`);
+    assert.ok(spec.callouts.length > 0, `Missing muscle callouts for ${ex.id}`);
+
+    assert.ok(ex.equipment.trim().length > 0, `Missing equipment for ${ex.id}`);
+    assert.ok(ex.primaryMuscles.length > 0, `Missing primaryMuscles for ${ex.id}`);
+    assert.ok(ex.instructions.length > 0, `Missing instructions for ${ex.id}`);
+    assert.ok(ex.breathing.trim().length > 0, `Missing breathing technique for ${ex.id}`);
+    assert.ok(ex.commonMistakes.length > 0, `Missing commonMistakes for ${ex.id}`);
+    assert.ok(ex.safetyTips.length > 0, `Missing safetyTips for ${ex.id}`);
+
+    const alts = getSameMuscleAlternatives(ex.id);
+    assert.ok(alts.length > 0, `Expected same-muscle alternatives for ${ex.id}`);
+    assert.equal(findCatalogExerciseById(ex.id)?.name, ex.name);
+  }
+});
+
+test('Exercise library filtering works by query, category, and muscle group', () => {
+  const glutes = filterExerciseLibrary({ muscle: 'glutes' });
+  assert.ok(glutes.some((e) => e.id === 'bb-hip-thrust'));
+  assert.ok(glutes.some((e) => e.id === 'bulgarian-split-squat'));
+
+  const cardio = filterExerciseLibrary({ category: 'cardio' });
+  assert.ok(cardio.every((e) => e.category === 'cardio'));
+  assert.ok(cardio.some((e) => e.id === 'treadmill-intervals'));
+  assert.ok(cardio.some((e) => e.id === 'bike-intervals'));
+
+  const queryMatch = filterExerciseLibrary({ query: 'skullcrusher' });
+  assert.ok(queryMatch.some((e) => e.id === 'ez-skullcrusher'));
+});
+
+test('Custom workouts survive JSON backup validation and fresh Day 1 defaults', () => {
+  const fresh = createFreshDayOneData();
+  assert.deepEqual(fresh.customWorkouts, []);
+
+  const withCustom = {
+    ...fresh,
+    customWorkouts: [
+      {
+        id: 'cw-test-1',
+        title: 'Custom Posterior Chain',
+        focus: 'Glutes & hamstrings',
+        exercises: [
+          { exerciseId: 'bb-hip-thrust', sets: 3, repMin: 8, repMax: 10, restSeconds: 90 },
+          { exerciseId: 'bb-rdl', sets: 3, repMin: 6, repMax: 8, restSeconds: 120 },
+        ],
+        createdAt: '2026-12-10T10:00:00.000Z',
+        updatedAt: '2026-12-10T10:00:00.000Z',
+      },
+    ],
+  };
+
+  const validated = validateBackupJson(JSON.stringify(withCustom));
+  assert.equal(validated.customWorkouts.length, 1);
+  assert.equal(validated.customWorkouts[0].title, 'Custom Posterior Chain');
+  assert.equal(validated.customWorkouts[0].exercises.length, 2);
+});

@@ -3,7 +3,12 @@ import { Camera, Edit3, Lock, Ruler, Scale, Trash2 } from 'lucide-react';
 import { WeightTrendChart } from '../components/Charts';
 import { useApp } from '../context/AppContext';
 import type { ProgressPhotoEntry } from '../types/fitness';
-import { addDaysISO, calculateRollingWeightAverage, round1 } from '../utils/calculations';
+import {
+  addDaysISO,
+  calculateRollingWeightAverage,
+  formatTargetWeightLabel,
+  round1,
+} from '../utils/calculations';
 import { compressImageFile } from '../utils/imageCompression';
 
 type BodySubTab = 'weight' | 'measurements' | 'photos';
@@ -193,7 +198,7 @@ export const WeightMeasurementsView: React.FC = () => {
             ].map((item) => (
               <div
                 key={item.label}
-                className="rounded-2xl border border-[#E6E3DD] dark:border-[#262A34] bg-white dark:bg-[#171A21] p-4"
+                className="rounded-3xl border border-[#E6E3DD] dark:border-[#262A34] bg-white dark:bg-[#171A21] shadow-[0_2px_12px_-4px_rgba(24,25,27,0.04)] p-4"
               >
                 <div className="text-[11px] text-[#6B7280] dark:text-[#9CA3AF]">{item.label}</div>
                 <div className="text-lg font-bold font-mono tabular-nums mt-1">{item.val}</div>
@@ -204,7 +209,7 @@ export const WeightMeasurementsView: React.FC = () => {
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
             <form
               onSubmit={handleWeightSubmit}
-              className="lg:col-span-4 rounded-2xl border border-[#E6E3DD] dark:border-[#262A34] bg-white dark:bg-[#171A21] p-5 space-y-4"
+              className="lg:col-span-4 rounded-3xl border border-[#E6E3DD] dark:border-[#262A34] bg-white dark:bg-[#171A21] shadow-[0_2px_12px_-4px_rgba(24,25,27,0.04)] p-5 space-y-4"
             >
               <h3 className="text-base font-semibold flex items-center gap-2">
                 <Scale className="w-4 h-4 text-[#2E6F5E] dark:text-[#4BA38B]" />
@@ -266,11 +271,11 @@ export const WeightMeasurementsView: React.FC = () => {
               </button>
             </form>
 
-            <section className="lg:col-span-8 rounded-2xl border border-[#E6E3DD] dark:border-[#262A34] bg-white dark:bg-[#171A21] p-5 space-y-3">
+            <section className="lg:col-span-8 rounded-3xl border border-[#E6E3DD] dark:border-[#262A34] bg-white dark:bg-[#171A21] shadow-[0_2px_12px_-4px_rgba(24,25,27,0.04)] p-5 space-y-3">
               <div className="flex items-center justify-between">
                 <h3 className="text-base font-semibold">Weight Trend &amp; 7-Day Average</h3>
                 <span className="text-xs font-mono text-[#6B7280] dark:text-[#9CA3AF]">
-                  Start {profile.startWeightKg} kg → Goal {profile.targetWeightMinKg}–{profile.targetWeightMaxKg} kg
+                  Start {profile.startWeightKg} kg → Goal {formatTargetWeightLabel(profile)}
                 </span>
               </div>
               <WeightTrendChart points={chartPoints} goalMidKg={goalMid} />
@@ -278,7 +283,7 @@ export const WeightMeasurementsView: React.FC = () => {
           </div>
 
           {/* Weigh-in History Table with Edit/Delete */}
-          <section className="rounded-2xl border border-[#E6E3DD] dark:border-[#262A34] bg-white dark:bg-[#171A21] overflow-hidden">
+          <section className="rounded-3xl border border-[#E6E3DD] dark:border-[#262A34] bg-white dark:bg-[#171A21] shadow-[0_2px_12px_-4px_rgba(24,25,27,0.04)] overflow-hidden">
             <div className="px-5 py-3.5 border-b border-[#E6E3DD] dark:border-[#262A34]">
               <h3 className="text-sm font-semibold">Recent Weigh-In Log</h3>
             </div>
@@ -362,7 +367,7 @@ export const WeightMeasurementsView: React.FC = () => {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
           <form
             onSubmit={handleMeasSubmit}
-            className="lg:col-span-5 rounded-2xl border border-[#E6E3DD] dark:border-[#262A34] bg-white dark:bg-[#171A21] p-5 space-y-4"
+            className="lg:col-span-5 rounded-3xl border border-[#E6E3DD] dark:border-[#262A34] bg-white dark:bg-[#171A21] shadow-[0_2px_12px_-4px_rgba(24,25,27,0.04)] p-5 space-y-4"
           >
             <h3 className="text-base font-semibold flex items-center gap-2">
               <Ruler className="w-4 h-4 text-[#2E6F5E] dark:text-[#4BA38B]" />
@@ -405,7 +410,7 @@ export const WeightMeasurementsView: React.FC = () => {
             </button>
           </form>
 
-          <section className="lg:col-span-7 rounded-2xl border border-[#E6E3DD] dark:border-[#262A34] bg-white dark:bg-[#171A21] p-5 space-y-4">
+          <section className="lg:col-span-7 rounded-3xl border border-[#E6E3DD] dark:border-[#262A34] bg-white dark:bg-[#171A21] shadow-[0_2px_12px_-4px_rgba(24,25,27,0.04)] p-5 space-y-4">
             <h3 className="text-base font-semibold">Baseline vs Latest Comparison</h3>
             {firstMeas && lastMeas ? (
               <div className="overflow-x-auto">
@@ -474,7 +479,7 @@ export const WeightMeasurementsView: React.FC = () => {
       {/* PRIVATE PROGRESS PHOTOS TAB */}
       {subTab === 'photos' && (
         <div className="space-y-6">
-          <section className="rounded-2xl border border-[#E6E3DD] dark:border-[#262A34] bg-white dark:bg-[#171A21] p-5 space-y-4">
+          <section className="rounded-3xl border border-[#E6E3DD] dark:border-[#262A34] bg-white dark:bg-[#171A21] shadow-[0_2px_12px_-4px_rgba(24,25,27,0.04)] p-5 space-y-4">
             <div className="flex items-start gap-3">
               <Lock className="w-5 h-5 text-[#2E6F5E] dark:text-[#4BA38B] shrink-0 mt-0.5" />
               <div>
@@ -548,7 +553,7 @@ export const WeightMeasurementsView: React.FC = () => {
           </section>
 
           {progressPhotos.length >= 2 && leftPhoto && rightPhoto && (
-            <section className="rounded-2xl border border-[#E6E3DD] dark:border-[#262A34] bg-white dark:bg-[#171A21] p-5 space-y-4">
+            <section className="rounded-3xl border border-[#E6E3DD] dark:border-[#262A34] bg-white dark:bg-[#171A21] shadow-[0_2px_12px_-4px_rgba(24,25,27,0.04)] p-5 space-y-4">
               <h3 className="text-base font-semibold">Side-by-Side Comparison</h3>
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-2">
@@ -596,14 +601,14 @@ export const WeightMeasurementsView: React.FC = () => {
           {/* Photo Gallery */}
           <section className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
             {progressPhotos.length === 0 ? (
-              <div className="col-span-full rounded-2xl border border-[#E6E3DD] dark:border-[#262A34] bg-white dark:bg-[#171A21] p-6 text-center text-xs text-[#6B7280] dark:text-[#9CA3AF]">
+              <div className="col-span-full rounded-3xl border border-[#E6E3DD] dark:border-[#262A34] bg-white dark:bg-[#171A21] shadow-[0_2px_12px_-4px_rgba(24,25,27,0.04)] p-6 text-center text-xs text-[#6B7280] dark:text-[#9CA3AF]">
                 No private progress photos stored yet. Upload your Day 1 photos to compare monthly changes.
               </div>
             ) : (
               progressPhotos.map((photo) => (
                 <div
                   key={photo.id}
-                  className="rounded-2xl border border-[#E6E3DD] dark:border-[#262A34] bg-white dark:bg-[#171A21] overflow-hidden"
+                  className="rounded-3xl border border-[#E6E3DD] dark:border-[#262A34] bg-white dark:bg-[#171A21] shadow-[0_2px_12px_-4px_rgba(24,25,27,0.04)] overflow-hidden"
                 >
                   <img
                     src={photo.photoDataUrl}

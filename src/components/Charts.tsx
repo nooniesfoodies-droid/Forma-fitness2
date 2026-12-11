@@ -251,3 +251,185 @@ export const SimpleBarChart: React.FC<{
     </div>
   );
 };
+
+export const BmiScaleBar: React.FC<{
+  bmi: number;
+  category: string;
+}> = ({ bmi, category }) => {
+  const minScale = 15;
+  const maxScale = 40;
+  const clampedBmi = Math.max(minScale, Math.min(maxScale, bmi));
+  const markerPct = ((clampedBmi - minScale) / (maxScale - minScale)) * 100;
+
+  // Segment widths over [15..40] span (25 units total)
+  const segments = [
+    { label: 'Underweight', range: '< 18.5', widthPct: ((18.5 - 15) / 25) * 100, color: 'bg-sky-500/80' },
+    { label: 'Normal', range: '18.5–24.9', widthPct: ((25.0 - 18.5) / 25) * 100, color: 'bg-[#2E6F5E] dark:bg-[#4BA38B]' },
+    { label: 'Overweight', range: '25.0–29.9', widthPct: ((30.0 - 25.0) / 25) * 100, color: 'bg-[#C98A55]' },
+    { label: 'Obesity', range: '30.0+', widthPct: ((40.0 - 30.0) / 25) * 100, color: 'bg-[#7A6B8E]' },
+  ];
+
+  return (
+    <div className="space-y-2.5" aria-label={`BMI indicator: ${bmi} (${category})`}>
+      <div className="relative pt-4">
+        {/* Marker pin */}
+        <div
+          className="absolute top-0 -translate-x-1/2 flex flex-col items-center transition-all duration-300"
+          style={{ left: `${markerPct}%` }}
+        >
+          <span className="rounded-md bg-[#18191B] dark:bg-white text-white dark:text-[#18191B] px-1.5 py-0.5 text-[10px] font-mono font-bold tabular-nums whitespace-nowrap shadow-xs">
+            {bmi.toFixed(1)}
+          </span>
+        </div>
+
+        {/* Segmented track */}
+        <div className="h-3.5 w-full rounded-full overflow-hidden flex gap-0.5 bg-[#EFECE6] dark:bg-[#262A34] mt-2">
+          {segments.map((seg) => (
+            <div
+              key={seg.label}
+              className={`h-full ${seg.color}`}
+              style={{ width: `${seg.widthPct}%` }}
+              title={`${seg.label} (${seg.range})`}
+            />
+          ))}
+        </div>
+      </div>
+
+      <div className="grid grid-cols-4 gap-1 text-[10px] text-[#6B7280] dark:text-[#9CA3AF]">
+        {segments.map((seg) => (
+          <div key={seg.label} className="min-w-0">
+            <div className="font-semibold text-[#18191B] dark:text-[#E5E7EB] truncate">{seg.label}</div>
+            <div className="font-mono tabular-nums">{seg.range}</div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+};
+
+export const MacroDistributionChart: React.FC<{
+  proteinG: number;
+  carbsG: number;
+  fatG: number;
+  proteinPct: number;
+  carbsPct: number;
+  fatPct: number;
+  totalCalories: number;
+}> = ({ proteinG, carbsG, fatG, proteinPct, carbsPct, fatPct, totalCalories }) => {
+  const size = 128;
+  const strokeWidth = 14;
+  const r = (size - strokeWidth) / 2;
+  const c = 2 * Math.PI * r;
+
+  const pFrac = Math.max(0, Math.min(100, proteinPct)) / 100;
+  const cFrac = Math.max(0, Math.min(100, carbsPct)) / 100;
+  const fFrac = Math.max(0, Math.min(100, fatPct)) / 100;
+
+  const pLen = pFrac * c;
+  const cLen = cFrac * c;
+  const fLen = fFrac * c;
+
+  return (
+    <div className="flex flex-col sm:flex-row items-center gap-5">
+      <div className="relative inline-flex items-center justify-center shrink-0" style={{ width: size, height: size }}>
+        <svg width={size} height={size} className="-rotate-90" role="img" aria-label="Macro calorie distribution chart">
+          <circle
+            cx={size / 2}
+            cy={size / 2}
+            r={r}
+            fill="none"
+            stroke="currentColor"
+            strokeWidth={strokeWidth}
+            className="text-[#EFECE6] dark:text-[#262A34]"
+          />
+          {pLen > 0 && (
+            <circle
+              cx={size / 2}
+              cy={size / 2}
+              r={r}
+              fill="none"
+              stroke="#2E6F5E"
+              strokeWidth={strokeWidth}
+              strokeDasharray={`${pLen} ${c}`}
+              strokeDashoffset={0}
+            />
+          )}
+          {cLen > 0 && (
+            <circle
+              cx={size / 2}
+              cy={size / 2}
+              r={r}
+              fill="none"
+              stroke="#C98A55"
+              strokeWidth={strokeWidth}
+              strokeDasharray={`${cLen} ${c}`}
+              strokeDashoffset={-pLen}
+            />
+          )}
+          {fLen > 0 && (
+            <circle
+              cx={size / 2}
+              cy={size / 2}
+              r={r}
+              fill="none"
+              stroke="#7A6B8E"
+              strokeWidth={strokeWidth}
+              strokeDasharray={`${fLen} ${c}`}
+              strokeDashoffset={-(pLen + cLen)}
+            />
+          )}
+        </svg>
+        <div className="absolute inset-0 flex flex-col items-center justify-center text-center px-2">
+          <span className="text-base font-bold font-mono tabular-nums leading-tight">
+            {totalCalories.toLocaleString()}
+          </span>
+          <span className="text-[10px] text-[#6B7280] dark:text-[#9CA3AF]">kcal/day</span>
+        </div>
+      </div>
+
+      <div className="flex-1 w-full space-y-2.5 min-w-0">
+        {/* Stacked proportional bar */}
+        <div className="h-2.5 w-full rounded-full overflow-hidden flex bg-[#EFECE6] dark:bg-[#262A34]">
+          <div className="bg-[#2E6F5E]" style={{ width: `${proteinPct}%` }} />
+          <div className="bg-[#C98A55]" style={{ width: `${carbsPct}%` }} />
+          <div className="bg-[#7A6B8E]" style={{ width: `${fatPct}%` }} />
+        </div>
+
+        <div className="grid grid-cols-3 gap-2">
+          <div className="rounded-xl bg-[#FAF9F7] dark:bg-[#0F1115] border border-[#E6E3DD] dark:border-[#262A34] p-2.5">
+            <div className="flex items-center gap-1.5 text-[11px] font-medium text-[#6B7280] dark:text-[#9CA3AF]">
+              <span className="w-2 h-2 rounded-full bg-[#2E6F5E] shrink-0" />
+              Protein
+            </div>
+            <div className="text-sm font-bold font-mono tabular-nums mt-0.5">{proteinG} g</div>
+            <div className="text-[11px] font-mono tabular-nums text-[#2E6F5E] dark:text-[#4BA38B]">
+              {proteinPct}% · {Math.round(proteinG * 4)} kcal
+            </div>
+          </div>
+
+          <div className="rounded-xl bg-[#FAF9F7] dark:bg-[#0F1115] border border-[#E6E3DD] dark:border-[#262A34] p-2.5">
+            <div className="flex items-center gap-1.5 text-[11px] font-medium text-[#6B7280] dark:text-[#9CA3AF]">
+              <span className="w-2 h-2 rounded-full bg-[#C98A55] shrink-0" />
+              Carbs
+            </div>
+            <div className="text-sm font-bold font-mono tabular-nums mt-0.5">{carbsG} g</div>
+            <div className="text-[11px] font-mono tabular-nums text-[#C98A55]">
+              {carbsPct}% · {Math.round(carbsG * 4)} kcal
+            </div>
+          </div>
+
+          <div className="rounded-xl bg-[#FAF9F7] dark:bg-[#0F1115] border border-[#E6E3DD] dark:border-[#262A34] p-2.5">
+            <div className="flex items-center gap-1.5 text-[11px] font-medium text-[#6B7280] dark:text-[#9CA3AF]">
+              <span className="w-2 h-2 rounded-full bg-[#7A6B8E] shrink-0" />
+              Fat
+            </div>
+            <div className="text-sm font-bold font-mono tabular-nums mt-0.5">{fatG} g</div>
+            <div className="text-[11px] font-mono tabular-nums text-[#7A6B8E]">
+              {fatPct}% · {Math.round(fatG * 9)} kcal
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};

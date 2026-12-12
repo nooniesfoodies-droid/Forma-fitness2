@@ -3,7 +3,7 @@ import { Activity, Bike, Footprints, Info } from 'lucide-react';
 import { SimpleBarChart } from '../components/Charts';
 import { useApp } from '../context/AppContext';
 import { addDaysISO, getStepTargetForDate, round1 } from '../utils/calculations';
-import { estimateSteps, paceToSpeedKmh } from '../utils/stepEstimate';
+import { estimateSteps, paceToSpeedKmh, walkingCalories } from '../utils/stepEstimate';
 
 const STEP_PHASES = [
   { period: 'Weeks 1–2', targetRange: '4,000–5,000 steps', defaultVal: 4500 },
@@ -30,6 +30,10 @@ export const ActivityView: React.FC = () => {
   const [calcMin, setCalcMin] = useState('30');
   const [calcSpeed, setCalcSpeed] = useState('4.8');
   const [calcPace, setCalcPace] = useState('12.5');
+  const latestWeightKg =
+    [...data.weightLogs].sort((a, b) => b.date.localeCompare(a.date))[0]?.weightKg ?? profile.startWeightKg;
+  const [calcWeight, setCalcWeight] = useState(String(latestWeightKg || ''));
+  const calcKcal = walkingCalories(Number(calcMin), Number(calcSpeed), Number(calcWeight));
   const calcResult = estimateSteps(Number(calcMin), Number(calcSpeed), profile.heightCm);
   const PACES = [
     { label: 'Slow stroll', kmh: 3.2 },
@@ -206,7 +210,7 @@ export const ActivityView: React.FC = () => {
                 </button>
               ))}
             </div>
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-2 gap-2">
               <div>
                 <label htmlFor="calc-min" className="block text-[11px] font-medium mb-1">Time (min)</label>
                 <input id="calc-min" type="number" min="0" value={calcMin} onChange={(e) => setCalcMin(e.target.value)}
@@ -232,6 +236,11 @@ export const ActivityView: React.FC = () => {
                   }}
                   className="w-full rounded-xl border border-[#E6E3DD] dark:border-[#262A34] bg-white dark:bg-[#171A21] px-2.5 py-2 text-sm font-mono" />
               </div>
+              <div>
+                <label htmlFor="calc-weight" className="block text-[11px] font-medium mb-1">Your weight (kg)</label>
+                <input id="calc-weight" type="number" min="0" step="0.1" value={calcWeight} onChange={(e) => setCalcWeight(e.target.value)}
+                  className="w-full rounded-xl border border-[#E6E3DD] dark:border-[#262A34] bg-white dark:bg-[#171A21] px-2.5 py-2 text-sm font-mono" />
+              </div>
             </div>
             {calcResult ? (
               <div className="flex items-center justify-between gap-3">
@@ -241,6 +250,7 @@ export const ActivityView: React.FC = () => {
                   </span>
                   <br />
                   {calcResult.distanceKm} km · {calcResult.cadence} steps/min · stride {calcResult.strideM} m (from your {profile.heightCm} cm height)
+                  {calcKcal > 0 && <><br /><span className="font-semibold">≈ {calcKcal} kcal burned</span> at {calcWeight} kg</>}
                 </div>
                 <button
                   type="button"

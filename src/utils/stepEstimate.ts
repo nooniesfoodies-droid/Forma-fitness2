@@ -35,3 +35,23 @@ export function estimateSteps(minutes: number, speedKmh: number, heightCm: numbe
 export function paceToSpeedKmh(minPerKm: number): number {
   return minPerKm > 0 ? 60 / minPerKm : 0;
 }
+
+/** Walking MET by speed (Compendium of Physical Activities, interpolated). */
+export function walkingMet(speedKmh: number): number {
+  const pts: [number, number][] = [[2.5, 2.3], [3.2, 2.8], [4.0, 3.0], [4.8, 3.5], [5.6, 4.3], [6.4, 5.0], [8, 8.3]];
+  const v = Math.min(8, Math.max(2.5, speedKmh));
+  for (let i = 1; i < pts.length; i++) {
+    if (v <= pts[i][0]) {
+      const [x0, y0] = pts[i - 1];
+      const [x1, y1] = pts[i];
+      return y0 + ((v - x0) / (x1 - x0)) * (y1 - y0);
+    }
+  }
+  return pts[pts.length - 1][1];
+}
+
+/** Total calories burned while walking (includes resting burn): MET x kg x hours. */
+export function walkingCalories(minutes: number, speedKmh: number, weightKg: number): number {
+  if (!(minutes > 0) || !(speedKmh > 0) || !(weightKg > 0)) return 0;
+  return Math.round(walkingMet(speedKmh) * weightKg * (minutes / 60));
+}

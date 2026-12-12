@@ -13,3 +13,11 @@ test('faster pace and longer time give more steps; bad input gives null', () => 
   assert.equal(estimateSteps(0, 5, 170), null);
   assert.equal(paceToSpeedKmh(12.5), 4.8);
 });
+
+import { walkingCalories } from './stepEstimate';
+test('calories scale with body weight and time', () => {
+  const a = walkingCalories(60, 4.8, 60);
+  assert.equal(a, 210);
+  assert.ok(walkingCalories(60, 4.8, 80) > a);
+  assert.equal(walkingCalories(30, 4.8, 0), 0);
+});

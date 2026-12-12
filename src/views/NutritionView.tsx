@@ -666,6 +666,9 @@ export const NutritionView: React.FC<{ initialTab?: NutritionTab }> = ({ initial
             const entries = dayFoods.filter((f) => f.mealType === mealType);
             const mealKcal = Math.round(entries.reduce((s, e) => s + e.calories, 0));
             const mealPro = round1(entries.reduce((s, e) => s + e.proteinG, 0));
+            const mealCarb = round1(entries.reduce((s, e) => s + e.carbsG, 0));
+            const mealFat = round1(entries.reduce((s, e) => s + e.fatG, 0));
+            const mealFibre = round1(entries.reduce((s, e) => s + (e.fibreG ?? 0), 0));
 
             return (
               <section
@@ -676,7 +679,7 @@ export const NutritionView: React.FC<{ initialTab?: NutritionTab }> = ({ initial
                   <div>
                     <h3 className="text-sm font-semibold">{mealType}</h3>
                     <p className="text-xs font-mono tabular-nums text-[#6B7280] dark:text-[#9CA3AF]">
-                      {mealKcal} kcal · {mealPro} g protein
+                      {mealKcal} kcal · P {mealPro}g · C {mealCarb}g · F {mealFat}g · Fibre {mealFibre}g
                     </p>
                   </div>
                   <button
@@ -796,6 +799,17 @@ export const NutritionView: React.FC<{ initialTab?: NutritionTab }> = ({ initial
       {tab === 'water' && <WaterView />}
 
       {/* TAB 2: ADD FOOD (Whole Foods, Open Food Facts, Manual + Photo) */}
+      {tab === 'add' && (
+        <div className="rounded-2xl border border-[#E6E3DD] dark:border-[#262A34] bg-white dark:bg-[#171A21] px-4 py-3 text-xs font-mono tabular-nums text-[#525866] dark:text-[#A1A7B3] flex flex-wrap gap-x-4 gap-y-1">
+          <span className="font-sans font-semibold text-[#18191B] dark:text-white">Today so far</span>
+          <span>{summary.consumed.calories}/{profile.calorieTarget} kcal</span>
+          <span>P {summary.consumed.proteinG}/{profile.proteinTargetG}g</span>
+          <span>C {summary.consumed.carbsG}/{profile.carbsTargetG}g</span>
+          <span>F {summary.consumed.fatG}/{profile.fatTargetG}g</span>
+          <span>Fibre {summary.fibreG}/{summary.fibreTargetG}g</span>
+        </div>
+      )}
+
       {tab === 'add' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
           {/* Left Source Picker */}

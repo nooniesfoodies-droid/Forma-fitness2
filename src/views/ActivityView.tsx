@@ -3,6 +3,7 @@ import { Activity, Bike, Footprints, Info } from 'lucide-react';
 import { SimpleBarChart } from '../components/Charts';
 import { useApp } from '../context/AppContext';
 import { addDaysISO, getStepTargetForDate, round1 } from '../utils/calculations';
+import { estimateSteps, paceToSpeedKmh } from '../utils/stepEstimate';
 
 const STEP_PHASES = [
   { period: 'Weeks 1–2', targetRange: '4,000–5,000 steps', defaultVal: 4500 },
@@ -26,6 +27,16 @@ export const ActivityView: React.FC = () => {
     profile.stepTargetOverride ? String(profile.stepTargetOverride) : '',
   );
   const [savedNotice, setSavedNotice] = useState(false);
+  const [calcMin, setCalcMin] = useState('30');
+  const [calcSpeed, setCalcSpeed] = useState('4.8');
+  const [calcPace, setCalcPace] = useState('12.5');
+  const calcResult = estimateSteps(Number(calcMin), Number(calcSpeed), profile.heightCm);
+  const PACES = [
+    { label: 'Slow stroll', kmh: 3.2 },
+    { label: 'Normal', kmh: 4.8 },
+    { label: 'Brisk', kmh: 5.6 },
+    { label: 'Fast', kmh: 6.4 },
+  ];
 
   useEffect(() => {
     const entry = activityLogs.find((a) => a.date === selectedDate);
@@ -172,6 +183,83 @@ export const ActivityView: React.FC = () => {
                 +1,000
               </button>
             </div>
+          </div>
+
+          <div className="rounded-2xl border border-[#E6E3DD] dark:border-[#262A34] bg-[#FAF9F7] dark:bg-[#0F1115] p-3 space-y-3">
+            <div className="text-xs font-semibold">Calculate steps from a walk</div>
+            <div className="flex flex-wrap gap-1.5">
+              {PACES.map((p) => (
+                <button
+                  key={p.label}
+                  type="button"
+                  onClick={() => {
+                    setCalcSpeed(String(p.kmh));
+                    setCalcPace(String(Math.round((60 / p.kmh) * 10) / 10));
+                  }}
+                  className={`px-2.5 py-1.5 rounded-lg text-xs font-medium border ${
+                    Number(calcSpeed) === p.kmh
+                      ? 'bg-[#2E6F5E] text-white border-[#2E6F5E]'
+                      : 'border-[#E6E3DD] dark:border-[#262A34]'
+                  }`}
+                >
+                  {p.label} · {p.kmh} km/h
+                </button>
+              ))}
+            </div>
+            <div className="grid grid-cols-3 gap-2">
+              <div>
+                <label htmlFor="calc-min" className="block text-[11px] font-medium mb-1">Time (min)</label>
+                <input id="calc-min" type="number" min="0" value={calcMin} onChange={(e) => setCalcMin(e.target.value)}
+                  className="w-full rounded-xl border border-[#E6E3DD] dark:border-[#262A34] bg-white dark:bg-[#171A21] px-2.5 py-2 text-sm font-mono" />
+              </div>
+              <div>
+                <label htmlFor="calc-speed" className="block text-[11px] font-medium mb-1">Speed (km/h)</label>
+                <input id="calc-speed" type="number" min="0" step="0.1" value={calcSpeed}
+                  onChange={(e) => {
+                    setCalcSpeed(e.target.value);
+                    const v = Number(e.target.value);
+                    if (v > 0) setCalcPace(String(Math.round((60 / v) * 10) / 10));
+                  }}
+                  className="w-full rounded-xl border border-[#E6E3DD] dark:border-[#262A34] bg-white dark:bg-[#171A21] px-2.5 py-2 text-sm font-mono" />
+              </div>
+              <div>
+                <label htmlFor="calc-pace" className="block text-[11px] font-medium mb-1">Pace (min/km)</label>
+                <input id="calc-pace" type="number" min="0" step="0.1" value={calcPace}
+                  onChange={(e) => {
+                    setCalcPace(e.target.value);
+                    const v = paceToSpeedKmh(Number(e.target.value));
+                    if (v > 0) setCalcSpeed(String(Math.round(v * 10) / 10));
+                  }}
+                  className="w-full rounded-xl border border-[#E6E3DD] dark:border-[#262A34] bg-white dark:bg-[#171A21] px-2.5 py-2 text-sm font-mono" />
+              </div>
+            </div>
+            {calcResult ? (
+              <div className="flex items-center justify-between gap-3">
+                <div className="text-xs text-[#525866] dark:text-[#A1A7B3]">
+                  <span className="text-base font-bold font-mono text-[#18191B] dark:text-white">
+                    ≈ {calcResult.steps.toLocaleString()} steps
+                  </span>
+                  <br />
+                  {calcResult.distanceKm} km · {calcResult.cadence} steps/min · stride {calcResult.strideM} m (from your {profile.heightCm} cm height)
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setStepsInput(String((Number(stepsInput) || 0) + calcResult.steps));
+                    setWalkMinInput(String((Number(walkMinInput) || 0) + Math.round(Number(calcMin))));
+                    setWalkKmInput(String(round1((Number(walkKmInput) || 0) + calcResult.distanceKm)));
+                  }}
+                  className="shrink-0 rounded-xl bg-[#2E6F5E] px-3 py-2 text-xs font-semibold text-white hover:bg-[#24594B]"
+                >
+                  Add to today
+                </button>
+              </div>
+            ) : (
+              <div className="text-xs text-[#6B7280]">Enter time and pace to see the estimate.</div>
+            )}
+            <p className="text-[11px] text-[#6B7280] dark:text-[#9CA3AF]">
+              An estimate based on your height and pace, not a counted total. A phone or watch step count is more accurate when you have one. Remember to press Save afterwards.
+            </p>
           </div>
 
           <div className="grid grid-cols-3 gap-2.5">

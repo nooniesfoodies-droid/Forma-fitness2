@@ -172,7 +172,7 @@ export const ActivityView: React.FC = () => {
                 id="daily-steps-input"
                 type="number"
                 min="0"
-                step="50"
+                step="1"
                 value={stepsInput}
                 onChange={(e) => setStepsInput(e.target.value)}
                 className="flex-1 rounded-xl border border-[#E6E3DD] dark:border-[#262A34] bg-[#FAF9F7] dark:bg-[#0F1115] px-3 py-2.5 text-sm font-mono tabular-nums"
@@ -216,7 +216,7 @@ export const ActivityView: React.FC = () => {
               </div>
               <div>
                 <label htmlFor="calc-speed" className="block text-[11px] font-medium mb-1">Speed (km/h)</label>
-                <input id="calc-speed" type="number" min="0" step="0.1" value={calcSpeed}
+                <input id="calc-speed" type="number" min="0" step="any" value={calcSpeed}
                   onChange={(e) => {
                     setCalcSpeed(e.target.value);
                     const v = Number(e.target.value);
@@ -226,7 +226,7 @@ export const ActivityView: React.FC = () => {
               </div>
               <div>
                 <label htmlFor="calc-pace" className="block text-[11px] font-medium mb-1">Pace (min/km)</label>
-                <input id="calc-pace" type="number" min="0" step="0.1" value={calcPace}
+                <input id="calc-pace" type="number" min="0" step="any" value={calcPace}
                   onChange={(e) => {
                     setCalcPace(e.target.value);
                     const v = paceToSpeedKmh(Number(e.target.value));
@@ -287,7 +287,7 @@ export const ActivityView: React.FC = () => {
                 id="walk-km-input"
                 type="number"
                 min="0"
-                step="0.1"
+                step="any"
                 value={walkKmInput}
                 onChange={(e) => setWalkKmInput(e.target.value)}
                 className="w-full rounded-xl border border-[#E6E3DD] dark:border-[#262A34] bg-[#FAF9F7] dark:bg-[#0F1115] px-2.5 py-2 text-sm font-mono tabular-nums"
@@ -368,7 +368,7 @@ export const ActivityView: React.FC = () => {
               id="step-override-input"
               type="number"
               min="1000"
-              step="500"
+              step="1"
               placeholder="Auto"
               value={overrideInput}
               onChange={(e) => setOverrideInput(e.target.value)}

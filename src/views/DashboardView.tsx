@@ -106,15 +106,29 @@ export const DashboardView: React.FC = () => {
   const stepsStatus: PillarStatus =
     stepsToday >= stepPhase.activeTarget ? 'completed' : stepsToday > 0 ? 'ongoing' : 'upcoming';
 
+  const pct = (done: number, total: number) =>
+    total > 0 ? Math.max(0, Math.min(100, Math.round((done / total) * 100))) : 0;
+  const draftSets = activeWorkoutDraft?.session.exercises.flatMap((ex) => (ex.skipped ? [] : ex.sets)) ?? [];
+  const workoutPct =
+    scheduledPlan.isRestDay || completedSessionToday
+      ? 100
+      : hasDraftToday
+      ? pct(draftSets.filter((x) => x.completed).length, draftSets.length)
+      : 0;
+
   // 4 Transparent Daily Pillars with explicit Completed / Ongoing / Upcoming distinction
   const pillars: {
     label: string;
     status: PillarStatus;
     statusLabel: string;
     detail: string;
+    percent: number;
+    section: 'workout' | 'nutrition' | 'water' | 'activity';
   }[] = [
     {
       label: 'Workout',
+      percent: workoutPct,
+      section: 'workout',
       status: workoutStatus,
       statusLabel:
         workoutStatus === 'completed'
@@ -132,6 +146,8 @@ export const DashboardView: React.FC = () => {
     },
     {
       label: 'Nutrition',
+      percent: pct(nutrition.consumed.calories, profile.calorieTarget),
+      section: 'nutrition',
       status: nutritionStatus,
       statusLabel:
         nutritionStatus === 'completed'
@@ -143,6 +159,8 @@ export const DashboardView: React.FC = () => {
     },
     {
       label: 'Hydration',
+      percent: pct(waterMl, profile.waterTargetMl),
+      section: 'water',
       status: waterStatus,
       statusLabel:
         waterStatus === 'completed'
@@ -154,6 +172,8 @@ export const DashboardView: React.FC = () => {
     },
     {
       label: 'Daily Steps',
+      percent: pct(stepsToday, stepPhase.activeTarget),
+      section: 'activity',
       status: stepsStatus,
       statusLabel:
         stepsStatus === 'completed'
@@ -436,7 +456,14 @@ export const DashboardView: React.FC = () => {
           </div>
           <div className="divide-y divide-[#E6E3DD] dark:divide-[#262A34]">
             {pillars.map((pillar) => (
-              <div key={pillar.label} className="py-3 flex items-center justify-between gap-3">
+              <button
+                key={pillar.label}
+                type="button"
+                onClick={() => setActiveSection(pillar.section)}
+                aria-label={`Open ${pillar.label}: ${pillar.percent}% of today's goal`}
+                className="w-full text-left py-3 px-1 -mx-1 hover:bg-[#FAF9F7] dark:hover:bg-[#1F242E] transition-colors"
+              >
+              <div className="flex items-center justify-between gap-3">
                 <div className="flex items-center gap-3 min-w-0">
                   {pillar.status === 'completed' ? (
                     <CheckCircle2 className="w-4 h-4 shrink-0 text-[#2E6F5E] dark:text-[#4BA38B]" />
@@ -462,10 +489,32 @@ export const DashboardView: React.FC = () => {
                     </div>
                   </div>
                 </div>
-                <span className="text-xs font-mono tabular-nums text-[#525866] dark:text-[#A1A7B3] whitespace-nowrap">
+                <span className="text-xs font-mono tabular-nums text-[#525866] dark:text-[#A1A7B3] whitespace-nowrap flex items-center gap-1">
                   {pillar.detail}
+                  <ArrowRight className="w-3.5 h-3.5 text-[#9CA3AF]" />
                 </span>
               </div>
+              <div className="mt-2 flex items-center gap-2">
+                <div
+                  className="h-2 flex-1 rounded-full bg-[#EFECE6] dark:bg-[#262A34] overflow-hidden"
+                  role="progressbar"
+                  aria-valuenow={pillar.percent}
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-label={`${pillar.label} progress`}
+                >
+                  <div
+                    className={`h-full rounded-full transition-all duration-500 ${
+                      pillar.status === 'completed' ? 'bg-[#2E6F5E] dark:bg-[#4BA38B]' : 'bg-[#C98A55]'
+                    }`}
+                    style={{ width: `${pillar.percent}%` }}
+                  />
+                </div>
+                <span className="w-9 text-right text-[11px] font-mono tabular-nums text-[#6B7280] dark:text-[#9CA3AF]">
+                  {pillar.percent}%
+                </span>
+              </div>
+              </button>
             ))}
           </div>
         </section>

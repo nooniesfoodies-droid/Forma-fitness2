@@ -898,6 +898,7 @@ export const NutritionView: React.FC<{ initialTab?: NutritionTab }> = ({ initial
                         <div className="text-sm font-medium truncate">{item.name}</div>
                         <div className="text-xs text-[#6B7280] dark:text-[#9CA3AF]">
                           {item.category} · {item.commonServingLabel}
+                          {item.fibrePer100g != null ? ` · Fibre ${item.fibrePer100g}g/100g` : ''}
                         </div>
                       </div>
                       <span className="text-xs font-mono tabular-nums text-[#525866] dark:text-[#A1A7B3] whitespace-nowrap">
@@ -940,7 +941,7 @@ export const NutritionView: React.FC<{ initialTab?: NutritionTab }> = ({ initial
                           <div className="min-w-0">
                             <div className="text-sm font-medium truncate">{p.name}</div>
                             <div className="text-xs text-[#6B7280] dark:text-[#9CA3AF] truncate">
-                              {p.brand} · P {p.proteinPer100g}g · C {p.carbsPer100g}g · F {p.fatPer100g}g per 100g
+                              {p.brand} · P {p.proteinPer100g}g · C {p.carbsPer100g}g · F {p.fatPer100g}g{p.fibrePer100g != null ? ` · Fibre ${p.fibrePer100g}g` : ''} per 100g
                             </div>
                           </div>
                           <span className="text-xs font-mono tabular-nums whitespace-nowrap">{p.caloriesPer100g} kcal</span>
@@ -1035,7 +1036,7 @@ export const NutritionView: React.FC<{ initialTab?: NutritionTab }> = ({ initial
                       <div className="min-w-0">
                         <div className="text-sm font-medium truncate">{p.name}</div>
                         <div className="text-xs text-[#6B7280] dark:text-[#9CA3AF]">
-                          {p.brand} · P {p.proteinPer100g}g · C {p.carbsPer100g}g · F {p.fatPer100g}g per 100g
+                          {p.brand} · P {p.proteinPer100g}g · C {p.carbsPer100g}g · F {p.fatPer100g}g{p.fibrePer100g != null ? ` · Fibre ${p.fibrePer100g}g` : ''} per 100g
                         </div>
                       </div>
                       <span className="text-xs font-mono tabular-nums whitespace-nowrap">

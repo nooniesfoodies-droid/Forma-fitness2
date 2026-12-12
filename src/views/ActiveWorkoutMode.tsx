@@ -253,16 +253,23 @@ export const ActiveWorkoutMode: React.FC = () => {
         if (eIdx !== prev.currentExerciseIdx) return ex;
         return {
           ...ex,
-          sets: ex.sets.map((s, sIdx) =>
-            sIdx === prev.currentSetIdx
-              ? {
-                  ...s,
-                  weightKg: Math.max(0, Math.round(weightKg * 10) / 10),
-                  reps: Math.max(0, Math.round(reps)),
-                  rir: rir !== undefined ? Math.max(0, Math.min(5, Math.round(rir))) : s.rir,
-                }
-              : s,
-          ),
+          sets: ex.sets.map((s, sIdx) => {
+            const nextWeight = Math.max(0, Math.round(weightKg * 10) / 10);
+            if (sIdx === prev.currentSetIdx) {
+              return {
+                ...s,
+                weightKg: nextWeight,
+                reps: Math.max(0, Math.round(reps)),
+                rir: rir !== undefined ? Math.max(0, Math.min(5, Math.round(rir))) : s.rir,
+              };
+            }
+            // When the weight is changed, suggest the same weight for the remaining sets of this exercise
+            const weightChanged = ex.sets[prev.currentSetIdx]?.weightKg !== nextWeight;
+            if (weightChanged && sIdx > prev.currentSetIdx && !s.completed) {
+              return { ...s, weightKg: nextWeight };
+            }
+            return s;
+          }),
         };
       });
       return {

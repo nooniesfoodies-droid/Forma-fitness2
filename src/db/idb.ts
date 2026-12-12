@@ -228,13 +228,22 @@ export async function loadAppDataFromIDB(): Promise<FullAppData> {
     // Ignore storage read failure
   }
 
+  // Brand-new install: start empty. No demo weight, food, water or workout history;
+  // the person enters their own details in the first-run setup screen.
   const seed = createSeedBundle(todayIso);
+  const blankProfile = {
+    ...seed.profile,
+    needsSetup: true,
+    name: '',
+    dietingWeeksCompleted: 0,
+    startDate: todayIso,
+  };
   const initial: FullAppData = {
-    profile: seed.profile,
-    foodLogs: seed.foodLogs,
-    savedMeals: seed.savedMeals,
-    waterLogs: seed.waterLogs,
-    workoutSessions: seed.workoutSessions,
+    profile: blankProfile,
+    foodLogs: [],
+    savedMeals: [],
+    waterLogs: [],
+    workoutSessions: [],
     customWorkouts: [],
     activeWorkoutDraft: null,
     exerciseSwaps: {},
@@ -244,11 +253,11 @@ export async function loadAppDataFromIDB(): Promise<FullAppData> {
     cycleLogs: [],
     confirmedProgressions: {},
     manualDeloadWeekKey: null,
-    activityLogs: seed.activityLogs,
-    weightLogs: seed.weightLogs,
-    measurementLogs: seed.measurementLogs,
+    activityLogs: [],
+    weightLogs: [],
+    measurementLogs: [],
     progressPhotos: [],
-    targetHistory: [buildSnapshotFromProfile(seed.profile, seed.profile.startDate)],
+    targetHistory: [buildSnapshotFromProfile(blankProfile, todayIso)],
     recapState: {
       lastDailyRecapDate: null,
       lastDailyShownOnDate: null,

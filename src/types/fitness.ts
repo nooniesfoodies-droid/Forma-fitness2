@@ -129,6 +129,8 @@ export interface ConfirmedProgressionDecision {
 }
 
 export interface UserProfile {
+  /** True only on a brand-new install until the person has entered their own details. */
+  needsSetup?: boolean;
   name: string;
   dateOfBirth: string; // YYYY-MM-DD
   age: number;

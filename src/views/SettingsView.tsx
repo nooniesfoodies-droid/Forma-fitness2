@@ -80,7 +80,7 @@ export const SettingsView: React.FC = () => {
   const [sexInput, setSexInput] = useState<Sex>(profile.sex);
   const [heightInput, setHeightInput] = useState(String(profile.heightCm));
   const [currentWeightInput, setCurrentWeightInput] = useState(
-    String(trendWeightInfo.trendWeightKg || profile.currentWeightKg),
+    String(profile.currentWeightKg),
   );
   const [targetWeightInput, setTargetWeightInput] = useState(String(profile.targetWeightKg));
   const [bodyFatInput, setBodyFatInput] = useState(
@@ -462,12 +462,6 @@ export const SettingsView: React.FC = () => {
               <label htmlFor="profile-dob" className="block text-xs font-medium">
                 Date of Birth
               </label>
-              <span
-                data-testid="calculated-age-badge"
-                className="text-[11px] font-mono font-semibold text-[#2E6F5E] dark:text-[#4BA38B]"
-              >
-                Age: {plan.calculatedAge} yrs
-              </span>
             </div>
             <input
               id="profile-dob"
@@ -525,13 +519,8 @@ export const SettingsView: React.FC = () => {
           <div>
             <div className="flex items-center justify-between mb-1 gap-1">
               <label htmlFor="profile-current-weight" className="block text-xs font-medium">
-                {weightLogs.length > 0 ? 'Trend Weight (EMA, kg)' : 'Current Weight (kg)'}
+                Current Weight (kg)
               </label>
-              {weightLogs.length > 0 && (
-                <span className="text-[11px] font-mono text-[#2E6F5E] dark:text-[#4BA38B]">
-                  {trendWeightInfo.trendWeightKg} kg
-                </span>
-              )}
             </div>
             <input
               id="profile-current-weight"

@@ -28,7 +28,7 @@ test('calculateIngredientNutrition scales per-100g macros and rounds correctly',
   assert.equal(nut.fatG, 11.4);
 
   const empty = calculateIngredientNutrition(null, 150);
-  assert.deepEqual(empty, { calories: 0, proteinG: 0, carbsG: 0, fatG: 0, fibreG: 0 });
+  assert.deepEqual(empty, { calories: 0, proteinG: 0, carbsG: 0, fatG: 0, fibreG: 0, sugarG: 0, saturatedFatG: 0, saltG: 0 });
 });
 
 test('calculateMealTotals sums matched ingredients and excludes unmatched components', () => {
@@ -277,4 +277,16 @@ test('fibre is scaled per ingredient and summed in meal totals', () => {
   };
   assert.equal(calculateIngredientNutrition(food, 150).fibreG, 12);
   assert.equal(calculateIngredientNutrition({ ...food, fibrePer100g: undefined }, 150).fibreG, 0);
+});
+
+test('sugar, saturated fat and salt are scaled and summed', () => {
+  const food = {
+    id: 'y', name: 'Cheese', source: 'manual' as const,
+    caloriesPer100g: 400, proteinPer100g: 25, carbsPer100g: 1, fatPer100g: 33,
+    sugarPer100g: 0.5, saturatedFatPer100g: 21, saltPer100g: 1.6,
+  };
+  const n = calculateIngredientNutrition(food, 50);
+  assert.equal(n.sugarG, 0.3);
+  assert.equal(n.saturatedFatG, 10.5);
+  assert.equal(n.saltG, 0.8);
 });

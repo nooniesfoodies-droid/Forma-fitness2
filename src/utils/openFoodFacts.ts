@@ -8,6 +8,9 @@ export interface OpenFoodFactsProduct {
   carbsPer100g: number;
   fatPer100g: number;
   fibrePer100g?: number;
+  sugarPer100g?: number;
+  saturatedFatPer100g?: number;
+  saltPer100g?: number;
 }
 
 function parseNum(value: unknown): number {
@@ -42,6 +45,10 @@ function mapOffProduct(raw: Record<string, unknown>): OpenFoodFactsProduct | nul
     carbsPer100g: carbs100,
     fatPer100g: fat100,
     fibrePer100g: nutriments['fiber_100g'] != null ? parseNum(nutriments['fiber_100g']) : undefined,
+    sugarPer100g: nutriments['sugars_100g'] != null ? parseNum(nutriments['sugars_100g']) : undefined,
+    saturatedFatPer100g:
+      nutriments['saturated-fat_100g'] != null ? parseNum(nutriments['saturated-fat_100g']) : undefined,
+    saltPer100g: nutriments['salt_100g'] != null ? Math.round(Number(nutriments['salt_100g']) * 100) / 100 : undefined,
   };
 }
 

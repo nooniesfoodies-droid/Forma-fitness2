@@ -4,8 +4,11 @@ import {
   ArrowLeft,
   Check,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   ChevronUp,
   FastForward,
+  ListChecks,
   Minus,
   Pause,
   Play,
@@ -24,6 +27,7 @@ import {
   getSameMuscleAlternatives,
 } from '../utils/exerciseLibrary';
 import { getProgressiveOverloadSuggestion } from '../utils/calculations';
+import { getExerciseProgress, jumpToExercise } from '../utils/workoutNavigation';
 
 function formatClock(totalSeconds: number): string {
   const s = Math.max(0, Math.floor(totalSeconds));
@@ -80,6 +84,7 @@ export const ActiveWorkoutMode: React.FC = () => {
   const [showInstructions, setShowInstructions] = useState(false);
   const [showReplaceModal, setShowReplaceModal] = useState(false);
   const [showCancelConfirm, setShowCancelConfirm] = useState(false);
+  const [showExerciseList, setShowExerciseList] = useState(false);
   const [weightStr, setWeightStr] = useState('');
   const [repsStr, setRepsStr] = useState('');
 
@@ -95,6 +100,15 @@ export const ActiveWorkoutMode: React.FC = () => {
   useEffect(() => {
     if (curRepsVal !== undefined) setRepsStr(String(curRepsVal));
   }, [draft?.currentExerciseIdx, draft?.currentSetIdx, curRepsVal]);
+
+  useEffect(() => {
+    if (!showExerciseList) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setShowExerciseList(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [showExerciseList]);
 
   const findNextPendingPosition = (
     exercises: NonNullable<typeof draft>['session']['exercises'],
@@ -342,6 +356,11 @@ export const ActiveWorkoutMode: React.FC = () => {
     );
   };
 
+  const handleJumpToExercise = (idx: number) => {
+    updateActiveDraft((prev) => jumpToExercise(prev, idx), true);
+    setShowExerciseList(false);
+  };
+
   const handleSkipExercise = () => {
     updateActiveDraft((prev) => {
       const nextExercises = prev.session.exercises.map((ex, idx) =>
@@ -443,10 +462,39 @@ export const ActiveWorkoutMode: React.FC = () => {
       {/* Main Single-Exercise Training Workspace */}
       <div className="flex-1 max-w-2xl w-full mx-auto px-4 py-4 pb-36 space-y-4">
         {/* Exercise Progress & Controls */}
-        <div className="flex items-center justify-between gap-2 text-xs text-[#6B7280] dark:text-[#9CA3AF]">
-          <span className="font-mono tabular-nums">
-            Exercise {currentExerciseIdx + 1} of {session.exercises.length}
-          </span>
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#6B7280] dark:text-[#9CA3AF]">
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              aria-label="Previous exercise"
+              disabled={currentExerciseIdx === 0}
+              onClick={() => handleJumpToExercise(currentExerciseIdx - 1)}
+              className="min-h-[40px] min-w-[40px] rounded-lg border border-[#E6E3DD] dark:border-[#262A34] inline-flex items-center justify-center text-[#18191B] dark:text-[#F3F4F6] hover:bg-white dark:hover:bg-[#171A21] disabled:opacity-40 disabled:cursor-not-allowed"
+            >
+              <ChevronLeft className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowExerciseList(true)}
+              aria-haspopup="dialog"
+              className="min-h-[40px] inline-flex items-center gap-1.5 rounded-lg border border-[#2E6F5E]/50 bg-[#2E6F5E]/10 dark:bg-[#4BA38B]/15 px-3 text-xs font-semibold text-[#2E6F5E] dark:text-[#4BA38B] hover:bg-[#2E6F5E]/20"
+            >
+              <ListChecks className="w-4 h-4" />
+              <span className="font-mono tabular-nums">
+                Exercise {currentExerciseIdx + 1}/{session.exercises.length}
+              </span>
+              <span className="hidden sm:inline">· Choose</span>
+            </button>
+            <button
+              type="button"
+              aria-label="Next exercise"
+              disabled={currentExerciseIdx >= session.exercises.length - 1}
+              onClick={() => handleJumpToExercise(currentExerciseIdx + 1)}
+              className="min-h-[40px] min-w-[40px] rounded-lg border border-[#E6E3DD] dark:border-[#262A34] inline-flex items-center justify-center text-[#18191B] dark:text-[#F3F4F6] hover:bg-white dark:hover:bg-[#171A21] disabled:opacity-40 disabled:cursor-not-allowed"
+            >
+              <ChevronRight className="w-4 h-4" />
+            </button>
+          </div>
           <div className="flex items-center gap-2">
             {baseCatalog && replacementChoices.length > 0 && (
               <button
@@ -908,6 +956,101 @@ export const ActiveWorkoutMode: React.FC = () => {
           )}
         </div>
       </div>
+
+      {/* Exercise list: start with, or switch to, any exercise */}
+      {showExerciseList && (
+        <div
+          className="fixed inset-0 z-50 bg-[#0B0D10]/85 flex items-end sm:items-center justify-center p-4"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setShowExerciseList(false);
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Choose exercise"
+            className="w-full max-w-lg max-h-[85vh] overflow-y-auto rounded-2xl bg-white dark:bg-[#171A21] border border-[#E6E3DD] dark:border-[#262A34] p-5 space-y-3"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3 className="text-base font-semibold">Choose exercise</h3>
+                <p className="text-xs text-[#6B7280] dark:text-[#9CA3AF]">
+                  Pick any exercise to start with or switch to. Your logged sets are kept.
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label="Close exercise list"
+                onClick={() => setShowExerciseList(false)}
+                className="p-2 text-[#6B7280] min-h-[40px] min-w-[40px]"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <ul className="space-y-2">
+              {session.exercises.map((exLog, idx) => {
+                const prog = getExerciseProgress(exLog);
+                const isCurrent = idx === currentExerciseIdx;
+                const statusText =
+                  prog.status === 'skipped'
+                    ? 'Skipped · tap to restore'
+                    : prog.status === 'done'
+                    ? `Done · ${prog.doneSets}/${prog.totalSets} sets`
+                    : prog.status === 'in_progress'
+                    ? `In progress · ${prog.doneSets}/${prog.totalSets} sets`
+                    : `Not started · ${prog.totalSets} sets`;
+                return (
+                  <li key={`${exLog.exerciseId}-${idx}`}>
+                    <button
+                      type="button"
+                      onClick={() => handleJumpToExercise(idx)}
+                      aria-current={isCurrent ? 'true' : undefined}
+                      className={`w-full text-left rounded-xl border p-3 flex items-center gap-3 min-h-[56px] transition-colors ${
+                        isCurrent
+                          ? 'border-[#2E6F5E] bg-[#2E6F5E]/10 dark:bg-[#4BA38B]/15'
+                          : 'border-[#E6E3DD] dark:border-[#262A34] hover:bg-[#FAF9F7] dark:hover:bg-[#1F242E]'
+                      }`}
+                    >
+                      <span
+                        className={`w-8 h-8 shrink-0 rounded-lg flex items-center justify-center text-xs font-mono font-semibold ${
+                          prog.status === 'done'
+                            ? 'bg-[#2E6F5E] text-white'
+                            : 'border border-[#E6E3DD] dark:border-[#262A34] text-[#6B7280]'
+                        }`}
+                      >
+                        {prog.status === 'done' ? <Check className="w-4 h-4" /> : idx + 1}
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span
+                          className={`block text-sm font-semibold truncate ${
+                            prog.status === 'skipped' ? 'line-through text-[#6B7280]' : ''
+                          }`}
+                        >
+                          {exLog.exerciseName}
+                        </span>
+                        <span
+                          className={`block text-xs ${
+                            prog.status === 'skipped'
+                              ? 'text-[#9A5B25] dark:text-[#F0B984]'
+                              : 'text-[#6B7280] dark:text-[#9CA3AF]'
+                          }`}
+                        >
+                          {statusText}
+                        </span>
+                      </span>
+                      {isCurrent && (
+                        <span className="text-[11px] font-semibold text-[#2E6F5E] dark:text-[#4BA38B] shrink-0">
+                          Current
+                        </span>
+                      )}
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        </div>
+      )}
 
       {/* Replace Exercise Modal with Thumbnail Previews */}
       {showReplaceModal && baseCatalog && (

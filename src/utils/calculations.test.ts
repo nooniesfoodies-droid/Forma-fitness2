@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  barWidthPct,
+  buildNutritionHistory,
   calculateAdaptiveTdee,
   calculateAgeFromDob,
   calculateBmi,
@@ -123,6 +125,62 @@ test('summarizeDailyNutrition aggregates consumed and remaining macros accuratel
   assert.equal(summary.consumed.proteinG, 70);
   assert.equal(summary.remaining.calories, 600);
   assert.equal(summary.remaining.proteinG, 35);
+});
+
+test('summarizeDailyNutrition reports real percentages above 100 when targets are exceeded', () => {
+  const big = (id: string, date: string, cal: number, pro: number, createdAt: string): FoodLogEntry => ({
+    id,
+    date,
+    mealType: 'Dinner',
+    name: `Feast ${id}`,
+    grams: 500,
+    calories: cal,
+    proteinG: pro,
+    carbsG: 10,
+    fatG: 10,
+    source: 'manual',
+    isEstimated: true,
+    createdAt,
+  });
+  const over = summarizeDailyNutrition(
+    [big('a', '2026-12-10', sampleProfile.calorieTarget * 1.5, sampleProfile.proteinTargetG * 2, '2026-12-10T19:00:00Z')],
+    sampleProfile,
+  );
+  assert.equal(over.percentCalories, 150);
+  assert.equal(over.percentProtein, 200);
+  assert.ok(over.remaining.calories < 0);
+  assert.equal(barWidthPct(over.percentCalories), 100);
+  assert.equal(barWidthPct(-5), 0);
+  assert.equal(barWidthPct(42), 42);
+});
+
+test('buildNutritionHistory groups by day, newest first, with per-day totals', () => {
+  const mk = (id: string, date: string, cal: number, at: string): FoodLogEntry => ({
+    id,
+    date,
+    mealType: 'Lunch',
+    name: id,
+    grams: 100,
+    calories: cal,
+    proteinG: 10,
+    carbsG: 20,
+    fatG: 5,
+    source: 'manual',
+    isEstimated: true,
+    createdAt: at,
+  });
+  const days = buildNutritionHistory(
+    [
+      mk('b2', '2026-12-08', 200, '2026-12-08T13:00:00Z'),
+      mk('a1', '2026-12-10', 300, '2026-12-10T08:00:00Z'),
+      mk('b1', '2026-12-08', 100, '2026-12-08T09:00:00Z'),
+    ],
+    sampleProfile,
+  );
+  assert.deepEqual(days.map((d) => d.date), ['2026-12-10', '2026-12-08']);
+  assert.equal(days[1].summary.consumed.calories, 300);
+  assert.deepEqual(days[1].entries.map((e) => e.id), ['b1', 'b2']); // oldest first within a day
+  assert.deepEqual(buildNutritionHistory([], sampleProfile), []);
 });
 
 test('gradual step target progresses across the 6-month phases and respects override', () => {

@@ -1773,11 +1773,43 @@ export function summarizeDailyNutrition(
       carbsG: round1(profile.carbsTargetG - rounded.carbsG),
       fatG: round1(profile.fatTargetG - rounded.fatG),
     },
-    percentCalories: profile.calorieTarget > 0 ? Math.min(100, Math.round((rounded.calories / profile.calorieTarget) * 100)) : 0,
-    percentProtein: profile.proteinTargetG > 0 ? Math.min(100, Math.round((rounded.proteinG / profile.proteinTargetG) * 100)) : 0,
-    percentCarbs: profile.carbsTargetG > 0 ? Math.min(100, Math.round((rounded.carbsG / profile.carbsTargetG) * 100)) : 0,
-    percentFat: profile.fatTargetG > 0 ? Math.min(100, Math.round((rounded.fatG / profile.fatTargetG) * 100)) : 0,
+    // Not capped at 100: 150 means "50% over target". Clamp only when drawing a bar or ring.
+    percentCalories: profile.calorieTarget > 0 ? Math.round((rounded.calories / profile.calorieTarget) * 100) : 0,
+    percentProtein: profile.proteinTargetG > 0 ? Math.round((rounded.proteinG / profile.proteinTargetG) * 100) : 0,
+    percentCarbs: profile.carbsTargetG > 0 ? Math.round((rounded.carbsG / profile.carbsTargetG) * 100) : 0,
+    percentFat: profile.fatTargetG > 0 ? Math.round((rounded.fatG / profile.fatTargetG) * 100) : 0,
   };
+}
+
+/** Width (0–100) for a progress bar, whatever the real percentage is. */
+export function barWidthPct(percent: number): number {
+  return Math.max(0, Math.min(100, percent));
+}
+
+export interface NutritionHistoryDay {
+  date: string; // YYYY-MM-DD
+  entries: FoodLogEntry[];
+  summary: DailyNutritionSummary;
+}
+
+/** One row per day that has food logged, newest day first, with that day's totals vs. the targets. */
+export function buildNutritionHistory(
+  foodLogs: FoodLogEntry[],
+  profile: UserProfile,
+): NutritionHistoryDay[] {
+  const byDate = new Map<string, FoodLogEntry[]>();
+  for (const entry of foodLogs) {
+    const list = byDate.get(entry.date);
+    if (list) list.push(entry);
+    else byDate.set(entry.date, [entry]);
+  }
+  return Array.from(byDate.entries())
+    .sort(([a], [b]) => (a < b ? 1 : a > b ? -1 : 0))
+    .map(([date, entries]) => ({
+      date,
+      entries: [...entries].sort((a, b) => a.createdAt.localeCompare(b.createdAt)),
+      summary: summarizeDailyNutrition(entries, profile),
+    }));
 }
 
 export function sumWaterMl(entries: WaterLogEntry[]): number {

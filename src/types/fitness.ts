@@ -400,10 +400,21 @@ export interface ProgressPhotoEntry {
   note?: string;
 }
 
+export type WholeFoodCategory =
+  | 'Protein'
+  | 'Carbs & Grains'
+  | 'Fats & Nuts'
+  | 'Produce'
+  | 'Dairy'
+  | 'Drinks'
+  | 'Sweets & Snacks'
+  | 'Meals & Sauces'
+  | 'Other';
+
 export interface WholeFoodItem {
   id: string;
   name: string;
-  category: 'Protein' | 'Carbs & Grains' | 'Fats & Nuts' | 'Produce' | 'Dairy';
+  category: WholeFoodCategory;
   caloriesPer100g: number;
   proteinPer100g: number;
   carbsPer100g: number;

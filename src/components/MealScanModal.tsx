@@ -37,7 +37,11 @@ import {
   wholeFoodToMatchedFood,
   type MealTotals,
 } from '../utils/mealScan';
-import { searchOpenFoodFacts, type OpenFoodFactsProduct } from '../utils/openFoodFacts';
+import {
+  describeOffError,
+  searchOpenFoodFacts,
+  type OpenFoodFactsProduct,
+} from '../utils/openFoodFacts';
 
 const MEAL_TYPES: MealType[] = ['Breakfast', 'Lunch', 'Dinner', 'Snacks'];
 
@@ -133,7 +137,7 @@ export const MealScanModal: React.FC<MealScanModalProps> = ({
 
   const handleSearchOff = async () => {
     const q = searchQuery.trim();
-    if (!q || !isOnline) return;
+    if (!q) return;
     setOffLoading(true);
     setOffError(null);
     try {
@@ -142,8 +146,8 @@ export const MealScanModal: React.FC<MealScanModalProps> = ({
       if (results.length === 0) {
         setOffError('No packaged matches on Open Food Facts.');
       }
-    } catch {
-      setOffError('Open Food Facts search failed right now.');
+    } catch (err) {
+      setOffError(describeOffError(err));
     } finally {
       setOffLoading(false);
     }
@@ -731,11 +735,11 @@ const IngredientSearchPanel: React.FC<IngredientSearchPanelProps> = ({
         </div>
         <button
           type="button"
-          disabled={!isOnline || !searchQuery.trim() || offLoading}
+          disabled={!searchQuery.trim() || offLoading}
           onClick={onTriggerOff}
           className="rounded-xl border border-[#E6E3DD] dark:border-[#262A34] px-3 py-2 text-xs font-semibold hover:bg-[#F5F3EF] dark:hover:bg-[#1F242E] disabled:opacity-50 min-h-[42px] whitespace-nowrap"
         >
-          {offLoading ? 'Searching…' : isOnline ? 'Search OFF' : 'Offline'}
+          {offLoading ? 'Searching…' : 'Search OFF'}
         </button>
       </div>
 

@@ -1781,6 +1781,89 @@ export function summarizeDailyNutrition(
   };
 }
 
+export type CalorieDayStatus = 'none' | 'low' | 'good' | 'over';
+
+/** Colour class for a calendar day: nothing logged, under 85% of target, 85–100%, or over target. */
+export function calorieDayStatus(hasLogs: boolean, percentCalories: number): CalorieDayStatus {
+  if (!hasLogs) return 'none';
+  if (percentCalories > 100) return 'over';
+  if (percentCalories >= 85) return 'good';
+  return 'low';
+}
+
+export interface NutritionWeekDay {
+  date: string;
+  hasLogs: boolean;
+  summary: DailyNutritionSummary;
+}
+
+export interface NutritionWeekSummary {
+  weekStart: string; // Monday
+  weekEnd: string; // Sunday
+  days: NutritionWeekDay[]; // always 7, Monday first
+  loggedDays: number;
+  totals: MacroSummary;
+  /** Average per day that has food logged (0 when nothing is logged). */
+  averagePerLoggedDay: MacroSummary;
+  /** Weekly target = daily target x 7. */
+  weeklyTarget: MacroSummary;
+  /** Week total as % of the weekly target. Not capped, 120 means 20% over. */
+  percentOfWeeklyTarget: { calories: number; proteinG: number; carbsG: number; fatG: number };
+  daysOverCalories: number;
+}
+
+export function summarizeNutritionWeek(
+  foodLogs: FoodLogEntry[],
+  profile: UserProfile,
+  anyDateInWeekIso: string,
+): NutritionWeekSummary {
+  const weekStart = getMondayOfWeekISO(anyDateInWeekIso);
+  const days: NutritionWeekDay[] = [];
+  for (let i = 0; i < 7; i++) {
+    const date = addDaysISO(weekStart, i);
+    const entries = foodLogs.filter((f) => f.date === date);
+    days.push({ date, hasLogs: entries.length > 0, summary: summarizeDailyNutrition(entries, profile) });
+  }
+  const logged = days.filter((d) => d.hasLogs);
+  const sum = (pick: (m: MacroSummary) => number) => days.reduce((a, d) => a + pick(d.summary.consumed), 0);
+  const totals: MacroSummary = {
+    calories: Math.round(sum((m) => m.calories)),
+    proteinG: round1(sum((m) => m.proteinG)),
+    carbsG: round1(sum((m) => m.carbsG)),
+    fatG: round1(sum((m) => m.fatG)),
+  };
+  const n = logged.length;
+  const averagePerLoggedDay: MacroSummary = {
+    calories: n ? Math.round(totals.calories / n) : 0,
+    proteinG: n ? round1(totals.proteinG / n) : 0,
+    carbsG: n ? round1(totals.carbsG / n) : 0,
+    fatG: n ? round1(totals.fatG / n) : 0,
+  };
+  const weeklyTarget: MacroSummary = {
+    calories: profile.calorieTarget * 7,
+    proteinG: profile.proteinTargetG * 7,
+    carbsG: profile.carbsTargetG * 7,
+    fatG: profile.fatTargetG * 7,
+  };
+  const pct = (value: number, target: number) => (target > 0 ? Math.round((value / target) * 100) : 0);
+  return {
+    weekStart,
+    weekEnd: addDaysISO(weekStart, 6),
+    days,
+    loggedDays: n,
+    totals,
+    averagePerLoggedDay,
+    weeklyTarget,
+    percentOfWeeklyTarget: {
+      calories: pct(totals.calories, weeklyTarget.calories),
+      proteinG: pct(totals.proteinG, weeklyTarget.proteinG),
+      carbsG: pct(totals.carbsG, weeklyTarget.carbsG),
+      fatG: pct(totals.fatG, weeklyTarget.fatG),
+    },
+    daysOverCalories: logged.filter((d) => d.summary.percentCalories > 100).length,
+  };
+}
+
 /** Width (0–100) for a progress bar, whatever the real percentage is. */
 export function barWidthPct(percent: number): number {
   return Math.max(0, Math.min(100, percent));

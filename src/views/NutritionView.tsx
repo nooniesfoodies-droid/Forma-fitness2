@@ -21,6 +21,7 @@ import {
   X,
 } from 'lucide-react';
 import { MealScanModal } from '../components/MealScanModal';
+import { NutritionCalendarBoard } from '../components/NutritionCalendarBoard';
 import { useApp } from '../context/AppContext';
 import { WHOLE_FOOD_LIBRARY } from '../data/wholeFoods';
 import type { FoodLogEntry, MealBreakdown, MealType } from '../types/fitness';
@@ -47,7 +48,7 @@ import {
 
 const MEAL_TYPES: MealType[] = ['Breakfast', 'Lunch', 'Dinner', 'Snacks'];
 
-type NutritionTab = 'log' | 'add' | 'favourites' | 'history';
+type NutritionTab = 'log' | 'calendar' | 'add' | 'favourites' | 'history';
 type AddMode = 'whole' | 'off' | 'manual';
 
 function parseIso(iso: string): Date {
@@ -500,6 +501,7 @@ export const NutritionView: React.FC = () => {
           {(
             [
               ['log', 'Daily Log'],
+              ['calendar', 'Calendar'],
               ['add', 'Add Food'],
               ['favourites', 'Saved & Favourites'],
               ['history', 'History'],
@@ -550,6 +552,9 @@ export const NutritionView: React.FC = () => {
         </div>
       </div>
 
+      {/* The Calendar tab has its own day and week boards, so skip these two there. */}
+      {tab !== 'calendar' && (
+        <>
       {/* Day navigator: always shows which day is on screen and makes past days one tap away */}
       <section
         aria-label="Choose day"
@@ -702,6 +707,9 @@ export const NutritionView: React.FC = () => {
           })}
         </div>
       </section>
+
+        </>
+      )}
 
       {/* TAB 1: DAILY LOG BY MEAL */}
       {tab === 'log' && (
@@ -1304,6 +1312,9 @@ export const NutritionView: React.FC = () => {
           )}
         </section>
       )}
+
+      {/* TAB: CALENDAR — month view, a board per day and a weekly board */}
+      {tab === 'calendar' && <NutritionCalendarBoard onOpenDailyLog={() => setTab('log')} />}
 
       {/* TAB 4: HISTORY — one row per day (date + macro readings); tap a date to see that day's meals */}
       {tab === 'history' && (

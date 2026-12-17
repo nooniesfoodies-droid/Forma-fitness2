@@ -18,6 +18,7 @@ import { ProgressRing } from '../components/Charts';
 import { getScheduledDayPlan, useApp } from '../context/AppContext';
 import {
   addDaysISO,
+  barWidthPct,
   calculateEmaTrendWeight,
   formatTargetWeightLabel,
   getStepTargetForDate,
@@ -549,7 +550,11 @@ export const DashboardView: React.FC = () => {
               percent={nutrition.percentCalories}
               size={104}
               label={`${nutrition.consumed.calories}`}
-              sublabel={`/ ${profile.calorieTarget} kcal`}
+              sublabel={
+                nutrition.percentCalories > 100
+                  ? `${nutrition.percentCalories}% of ${profile.calorieTarget}`
+                  : `/ ${profile.calorieTarget} kcal`
+              }
             />
 
             <div className="flex-1 space-y-3 min-w-0">
@@ -593,7 +598,7 @@ export const DashboardView: React.FC = () => {
                   <div className="h-2 rounded-full bg-[#EFECE6] dark:bg-[#262A34] overflow-hidden">
                     <div
                       className={`h-full rounded-full ${m.bar} transition-all duration-300`}
-                      style={{ width: `${m.pct}%` }}
+                      style={{ width: `${barWidthPct(m.pct)}%` }}
                     />
                   </div>
                 </div>

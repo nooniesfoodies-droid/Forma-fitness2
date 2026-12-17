@@ -4,12 +4,15 @@ import { createPortal } from 'react-dom';
 import {
   Barcode,
   Bookmark,
+  CalendarDays,
   Camera,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   Copy,
   Edit3,
   ExternalLink,
   Heart,
-  History,
   Loader2,
   Plus,
   Search,
@@ -19,11 +22,19 @@ import {
   X,
 } from 'lucide-react';
 import { MealScanModal } from '../components/MealScanModal';
+import { NutritionCalendarBoard } from '../components/NutritionCalendarBoard';
 import { useApp } from '../context/AppContext';
 import { searchFoods, getAllSearchableFoods, FOOD_DATA_ATTRIBUTION } from '../utils/foodSearch';
 import { WaterView } from './WaterView';
 import type { FoodLogEntry, MealBreakdown, MealType } from '../types/fitness';
-import { round1, summarizeDailyNutrition } from '../utils/calculations';
+import {
+  addDaysISO,
+  barWidthPct,
+  buildNutritionHistory,
+  formatDateISO,
+  round1,
+  summarizeDailyNutrition,
+} from '../utils/calculations';
 import { compressImageFile } from '../utils/imageCompression';
 import {
   buildEmptyManualMealBreakdown,
@@ -38,15 +49,45 @@ import {
 
 const MEAL_TYPES: MealType[] = ['Breakfast', 'Lunch', 'Dinner', 'Snacks'];
 
-type NutritionTab = 'log' | 'add' | 'water' | 'favourites' | 'history';
+type NutritionTab = 'log' | 'calendar' | 'add' | 'water' | 'favourites' | 'history';
 type FoodCategoryFilter = 'All' | 'Drinks' | 'Fruit' | 'Vegetables' | 'Meat & Poultry' | 'Dairy' | 'Grains & Pasta' | 'Snacks';
 const CATEGORY_FILTERS: FoodCategoryFilter[] = ['All', 'Drinks', 'Fruit', 'Vegetables', 'Meat & Poultry', 'Dairy', 'Grains & Pasta', 'Snacks'];
 type AddMode = 'whole' | 'off' | 'manual';
+
+function parseIso(iso: string): Date {
+  const [y, m, d] = iso.split('-').map(Number);
+  return new Date(y, (m ?? 1) - 1, d ?? 1);
+}
+
+function formatLongDate(iso: string): string {
+  return parseIso(iso).toLocaleDateString(undefined, {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  });
+}
+
+/** "Today", "Yesterday" or a readable date, so it is always clear which day is on screen. */
+function describeDate(iso: string, todayIso: string): string {
+  if (iso === todayIso) return 'Today';
+  if (iso === addDaysISO(todayIso, -1)) return 'Yesterday';
+  if (iso === addDaysISO(todayIso, 1)) return 'Tomorrow';
+  return formatLongDate(iso);
+}
+
+function remainingLabel(remaining: number): string {
+  return remaining >= 0 ? `${remaining} g left` : `${Math.abs(round1(remaining))} g over`;
+}
+
+const OVER_TEXT = 'text-red-600 dark:text-red-400';
+const OVER_BAR = 'bg-red-500 dark:bg-red-400';
 
 export const NutritionView: React.FC<{ initialTab?: NutritionTab }> = ({ initialTab = 'log' }) => {
   const {
     data,
     selectedDate,
+    setSelectedDate,
     addFoodEntry,
     updateFoodEntry,
     deleteFoodEntry,
@@ -62,6 +103,8 @@ export const NutritionView: React.FC<{ initialTab?: NutritionTab }> = ({ initial
   const { profile, foodLogs, savedMeals } = data;
 
   const [tab, setTab] = useState<NutritionTab>(initialTab);
+  const [expandedHistoryDate, setExpandedHistoryDate] = useState<string | null>(null);
+  const [historyVisibleDays, setHistoryVisibleDays] = useState(30);
   const [categoryFilter, setCategoryFilter] = useState<FoodCategoryFilter>('All');
   const [addMode, setAddMode] = useState<AddMode>('whole');
   const [targetMealType, setTargetMealType] = useState<MealType>('Lunch');
@@ -550,19 +593,14 @@ export const NutritionView: React.FC<{ initialTab?: NutritionTab }> = ({ initial
     setTab('log');
   };
 
-  const recentUniqueMeals = useMemo(() => {
-    const seen = new Set<string>();
-    const out: FoodLogEntry[] = [];
-    for (const item of foodLogs) {
-      const key = `${item.name.toLowerCase()}-${item.grams}`;
-      if (!seen.has(key)) {
-        seen.add(key);
-        out.push(item);
-      }
-      if (out.length >= 20) break;
-    }
-    return out;
-  }, [foodLogs]);
+  const historyDays = useMemo(() => buildNutritionHistory(foodLogs, profile), [foodLogs, profile]);
+
+  const todayIso = formatDateISO();
+  const isToday = selectedDate === todayIso;
+  const selectedDateLabel = useMemo(
+    () => describeDate(selectedDate, todayIso),
+    [selectedDate, todayIso],
+  );
 
   return (
     <div className="space-y-6">
@@ -572,6 +610,7 @@ export const NutritionView: React.FC<{ initialTab?: NutritionTab }> = ({ initial
           {(
             [
               ['log', 'Daily Log'],
+              ['calendar', 'Calendar'],
               ['add', 'Add Food'],
               ['water', 'Hydration'],
               ['favourites', 'Saved & Favourites'],
@@ -623,6 +662,73 @@ export const NutritionView: React.FC<{ initialTab?: NutritionTab }> = ({ initial
         </div>
       </div>
 
+      {/* The Calendar tab has its own day and week boards, so skip the day bar there. */}
+      {tab !== 'calendar' && (
+        <>
+      {/* Day navigator: always shows which day is on screen and makes past days one tap away */}
+      <section
+        aria-label="Choose day"
+        className="rounded-2xl border border-[#E6E3DD] dark:border-[#262A34] bg-white dark:bg-[#171A21] px-3 py-2.5 flex flex-wrap items-center justify-between gap-2"
+      >
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            aria-label="Previous day"
+            onClick={() => setSelectedDate(addDaysISO(selectedDate, -1))}
+            className="rounded-lg border border-[#E6E3DD] dark:border-[#262A34] min-h-[40px] min-w-[40px] flex items-center justify-center hover:bg-[#F5F3EF] dark:hover:bg-[#1F242E]"
+          >
+            <ChevronLeft className="w-4 h-4" />
+          </button>
+          <div className="px-2 text-center min-w-[9.5rem]" aria-live="polite">
+            <div className="text-sm font-semibold">{selectedDateLabel}</div>
+            {selectedDateLabel !== formatLongDate(selectedDate) && (
+              <div className="text-[11px] text-[#6B7280] dark:text-[#9CA3AF]">
+                {formatLongDate(selectedDate)}
+              </div>
+            )}
+          </div>
+          <button
+            type="button"
+            aria-label="Next day"
+            disabled={selectedDate >= todayIso}
+            onClick={() => setSelectedDate(addDaysISO(selectedDate, 1))}
+            className="rounded-lg border border-[#E6E3DD] dark:border-[#262A34] min-h-[40px] min-w-[40px] flex items-center justify-center hover:bg-[#F5F3EF] dark:hover:bg-[#1F242E] disabled:opacity-40 disabled:cursor-not-allowed"
+          >
+            <ChevronRight className="w-4 h-4" />
+          </button>
+        </div>
+        <div className="flex items-center gap-2">
+          <label htmlFor="nutrition-day-picker" className="sr-only">
+            Jump to date
+          </label>
+          <div className="relative">
+            <CalendarDays className="w-4 h-4 absolute left-2.5 top-1/2 -translate-y-1/2 text-[#6B7280] pointer-events-none" />
+            <input
+              id="nutrition-day-picker"
+              type="date"
+              value={selectedDate}
+              max={todayIso}
+              onChange={(e) => {
+                if (e.target.value) setSelectedDate(e.target.value);
+              }}
+              className="rounded-lg border border-[#E6E3DD] dark:border-[#262A34] bg-[#FAF9F7] dark:bg-[#0F1115] pl-8 pr-2 py-2 text-xs font-mono tabular-nums min-h-[40px]"
+            />
+          </div>
+          {!isToday && (
+            <button
+              type="button"
+              onClick={() => setSelectedDate(todayIso)}
+              className="rounded-lg bg-[#2E6F5E]/10 dark:bg-[#4BA38B]/15 text-[#2E6F5E] dark:text-[#4BA38B] px-3 py-2 text-xs font-semibold min-h-[40px] hover:bg-[#2E6F5E]/20"
+            >
+              Back to today
+            </button>
+          )}
+        </div>
+      </section>
+
+        </>
+      )}
+
       {/* Daily Summary Strip (log + history) */}
       {(tab === 'log' || tab === 'history') && (
       <section className="rounded-3xl border border-[#E6E3DD] dark:border-[#262A34] bg-white dark:bg-[#171A21] shadow-[0_2px_12px_-4px_rgba(24,25,27,0.04)] p-5 space-y-3">
@@ -646,28 +752,28 @@ export const NutritionView: React.FC<{ initialTab?: NutritionTab }> = ({ initial
               remaining:
                 summary.remaining.calories >= 0
                   ? `${summary.remaining.calories} left`
-                  : `${Math.abs(summary.remaining.calories)} over`,
+                  : `${Math.abs(summary.remaining.calories)} kcal over`,
               pct: summary.percentCalories,
               bar: 'bg-[#2E6F5E] dark:bg-[#4BA38B]',
             },
             {
               title: 'Protein',
               consumed: `${summary.consumed.proteinG} g`,
-              remaining: `${Math.max(0, summary.remaining.proteinG)} g left`,
+              remaining: remainingLabel(summary.remaining.proteinG),
               pct: summary.percentProtein,
               bar: 'bg-[#2E6F5E] dark:bg-[#4BA38B]',
             },
             {
               title: 'Carbohydrates',
               consumed: `${summary.consumed.carbsG} g`,
-              remaining: `${Math.max(0, summary.remaining.carbsG)} g left`,
+              remaining: remainingLabel(summary.remaining.carbsG),
               pct: summary.percentCarbs,
               bar: 'bg-[#C98A55]',
             },
             {
               title: 'Fat',
               consumed: `${summary.consumed.fatG} g`,
-              remaining: `${Math.max(0, summary.remaining.fatG)} g left`,
+              remaining: remainingLabel(summary.remaining.fatG),
               pct: summary.percentFat,
               bar: 'bg-[#7A6B8E]',
             },
@@ -678,46 +784,73 @@ export const NutritionView: React.FC<{ initialTab?: NutritionTab }> = ({ initial
                 summary.fibreG >= summary.fibreTargetG
                   ? 'target reached'
                   : `${round1(summary.fibreTargetG - summary.fibreG)} g to go`,
-              pct: summary.percentFibre,
+              pct: summary.fibreTargetG > 0 ? Math.round((summary.fibreG / summary.fibreTargetG) * 100) : 0,
               bar: 'bg-[#8AA14B]',
+              overIsBad: false,
             },
             {
               title: 'Sugar',
               consumed: `${summary.sugarG} g`,
               remaining: summary.sugarG <= 50 ? `${round1(50 - summary.sugarG)} g under 50` : `${round1(summary.sugarG - 50)} g over 50`,
-              pct: Math.min(100, Math.round((summary.sugarG / 50) * 100)),
+              pct: Math.round((summary.sugarG / 50) * 100),
               bar: summary.sugarG > 50 ? 'bg-[#C0564B]' : 'bg-[#D9A441]',
             },
             {
               title: 'Saturated fat',
               consumed: `${summary.saturatedFatG} g`,
               remaining: summary.saturatedFatG <= satFatLimitG ? `${round1(satFatLimitG - summary.saturatedFatG)} g under ${satFatLimitG}` : `${round1(summary.saturatedFatG - satFatLimitG)} g over ${satFatLimitG}`,
-              pct: Math.min(100, Math.round((summary.saturatedFatG / satFatLimitG) * 100)),
+              pct: satFatLimitG > 0 ? Math.round((summary.saturatedFatG / satFatLimitG) * 100) : 0,
               bar: summary.saturatedFatG > satFatLimitG ? 'bg-[#C0564B]' : 'bg-[#B5736B]',
             },
             {
               title: 'Salt',
               consumed: `${summary.saltG} g`,
               remaining: summary.saltG <= 5 ? `${round1(5 - summary.saltG)} g under 5` : `${round1(summary.saltG - 5)} g over 5`,
-              pct: Math.min(100, Math.round((summary.saltG / 5) * 100)),
+              pct: Math.round((summary.saltG / 5) * 100),
               bar: summary.saltG > 5 ? 'bg-[#C0564B]' : 'bg-[#6C8FA8]',
             },
-          ].map((stat) => (
-            <div key={stat.title} className="space-y-2">
-              <div className="flex items-baseline justify-between gap-2">
-                <span className="text-xs font-medium text-[#6B7280] dark:text-[#9CA3AF]">
-                  {stat.title}
-                </span>
-                <span className="text-[11px] font-mono tabular-nums text-[#6B7280] dark:text-[#9CA3AF]">
-                  {stat.remaining}
-                </span>
+          ].map((stat) => {
+            const isOver = stat.pct > 100 && stat.overIsBad !== false;
+            return (
+              <div key={stat.title} className="space-y-2">
+                <div className="flex items-baseline justify-between gap-2">
+                  <span className="text-xs font-medium text-[#6B7280] dark:text-[#9CA3AF]">
+                    {stat.title}
+                  </span>
+                  <span
+                    className={`text-[11px] font-mono tabular-nums ${
+                      isOver ? `${OVER_TEXT} font-semibold` : 'text-[#6B7280] dark:text-[#9CA3AF]'
+                    }`}
+                  >
+                    {stat.remaining}
+                  </span>
+                </div>
+                <div className="flex items-baseline justify-between gap-2">
+                  <span className="text-lg font-bold font-mono tabular-nums">{stat.consumed}</span>
+                  <span
+                    className={`text-sm font-bold font-mono tabular-nums ${
+                      isOver ? OVER_TEXT : 'text-[#525866] dark:text-[#A1A7B3]'
+                    }`}
+                  >
+                    {stat.pct}%
+                  </span>
+                </div>
+                <div
+                  role="progressbar"
+                  aria-label={`${stat.title}: ${stat.pct}% of daily target${isOver ? ' (over)' : ''}`}
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-valuenow={barWidthPct(stat.pct)}
+                  className="h-2 rounded-full bg-[#EFECE6] dark:bg-[#262A34] overflow-hidden"
+                >
+                  <div
+                    className={`h-full rounded-full ${isOver && stat.overIsBad === undefined ? OVER_BAR : stat.bar}`}
+                    style={{ width: `${barWidthPct(stat.pct)}%` }}
+                  />
+                </div>
               </div>
-              <div className="text-lg font-bold font-mono tabular-nums">{stat.consumed}</div>
-              <div className="h-2 rounded-full bg-[#EFECE6] dark:bg-[#262A34] overflow-hidden">
-                <div className={`h-full rounded-full ${stat.bar}`} style={{ width: `${stat.pct}%` }} />
-              </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       </section>
       )}
@@ -1465,37 +1598,146 @@ export const NutritionView: React.FC<{ initialTab?: NutritionTab }> = ({ initial
         </section>
       )}
 
-      {/* TAB 4: MEAL HISTORY */}
+      {/* TAB: CALENDAR — month view, a board per day and a weekly board */}
+      {tab === 'calendar' && <NutritionCalendarBoard onOpenDailyLog={() => setTab('log')} />}
+
+      {/* TAB 4: HISTORY — one row per day (date + macro readings); tap a date to see that day's meals */}
       {tab === 'history' && (
-        <section className="rounded-3xl border border-[#E6E3DD] dark:border-[#262A34] bg-white dark:bg-[#171A21] shadow-[0_2px_12px_-4px_rgba(24,25,27,0.04)] divide-y divide-[#E6E3DD] dark:divide-[#262A34]">
-          {recentUniqueMeals.length === 0 ? (
+        <section className="rounded-3xl border border-[#E6E3DD] dark:border-[#262A34] bg-white dark:bg-[#171A21] shadow-[0_2px_12px_-4px_rgba(24,25,27,0.04)] overflow-hidden">
+          {historyDays.length === 0 ? (
             <p className="p-6 text-sm text-[#6B7280] dark:text-[#9CA3AF]">
-              Your recent foods will appear here for quick re-logging.
+              Each day you log food will appear here with its calories and macros.
             </p>
           ) : (
-            recentUniqueMeals.map((item) => (
-              <div key={item.id} className="p-4 sm:px-5 flex items-center justify-between gap-3">
-                <div className="min-w-0">
-                  <div className="text-sm font-medium truncate flex items-center gap-2">
-                    <History className="w-3.5 h-3.5 text-[#6B7280] shrink-0" />
-                    {item.name}
-                  </div>
-                  <div className="text-xs font-mono tabular-nums text-[#6B7280] dark:text-[#9CA3AF] mt-0.5">
-                    Last logged {item.date} · {item.grams}g · {item.calories} kcal · P {item.proteinG}g
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    duplicateFoodEntry(item, item.mealType, selectedDate);
-                    setTab('log');
-                  }}
-                  className="rounded-xl border border-[#E6E3DD] dark:border-[#262A34] px-3.5 py-2 text-xs font-semibold hover:bg-[#F5F3EF] dark:hover:bg-[#1F242E] min-h-[40px] shrink-0"
-                >
-                  Log Again
-                </button>
+            <>
+              <div className="px-4 sm:px-5 py-3 border-b border-[#E6E3DD] dark:border-[#262A34] flex items-center justify-between gap-2 text-xs text-[#6B7280] dark:text-[#9CA3AF]">
+                <span>Tap a day to see what you ate. Percentages are against your daily targets.</span>
+                <span className="font-mono tabular-nums whitespace-nowrap">{historyDays.length} days</span>
               </div>
-            ))
+              <ul className="divide-y divide-[#E6E3DD] dark:divide-[#262A34]">
+                {historyDays.slice(0, historyVisibleDays).map((day) => {
+                  const open = expandedHistoryDate === day.date;
+                  const panelId = `history-day-${day.date}`;
+                  const { summary } = day;
+                  const cells = [
+                    { key: 'kcal', label: 'kcal', value: `${summary.consumed.calories}`, pct: summary.percentCalories },
+                    { key: 'p', label: 'Protein', value: `${Math.round(summary.consumed.proteinG)}g`, pct: summary.percentProtein },
+                    { key: 'c', label: 'Carbs', value: `${Math.round(summary.consumed.carbsG)}g`, pct: summary.percentCarbs },
+                    { key: 'f', label: 'Fat', value: `${Math.round(summary.consumed.fatG)}g`, pct: summary.percentFat },
+                  ];
+                  return (
+                    <li key={day.date}>
+                      <button
+                        type="button"
+                        aria-expanded={open}
+                        aria-controls={panelId}
+                        onClick={() => setExpandedHistoryDate(open ? null : day.date)}
+                        className="w-full text-left px-4 sm:px-5 py-3.5 flex items-center gap-3 hover:bg-[#FAF9F7] dark:hover:bg-[#1F242E] transition-colors"
+                      >
+                        <div className="w-24 sm:w-32 shrink-0">
+                          <div className="text-sm font-semibold">{describeDate(day.date, todayIso)}</div>
+                          <div className="text-[11px] text-[#6B7280] dark:text-[#9CA3AF]">
+                            {describeDate(day.date, todayIso) === formatLongDate(day.date)
+                              ? `${day.entries.length} item${day.entries.length === 1 ? '' : 's'}`
+                              : `${formatLongDate(day.date)} · ${day.entries.length} item${day.entries.length === 1 ? '' : 's'}`}
+                          </div>
+                        </div>
+                        <div className="flex-1 grid grid-cols-4 gap-2 min-w-0">
+                          {cells.map((c) => (
+                            <div key={c.key} className="min-w-0">
+                              <div className="text-[10px] uppercase tracking-wide text-[#6B7280] dark:text-[#9CA3AF] truncate">
+                                {c.label}
+                              </div>
+                              <div className="text-sm font-bold font-mono tabular-nums whitespace-nowrap">{c.value}</div>
+                              <div
+                                className={`text-[11px] font-mono tabular-nums ${
+                                  c.pct > 100
+                                    ? `${OVER_TEXT} font-semibold`
+                                    : 'text-[#6B7280] dark:text-[#9CA3AF]'
+                                }`}
+                              >
+                                {c.pct}%{c.pct > 100 ? ' over' : ''}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                        <ChevronDown
+                          className={`w-4 h-4 shrink-0 text-[#6B7280] transition-transform ${open ? 'rotate-180' : ''}`}
+                          aria-hidden="true"
+                        />
+                      </button>
+
+                      {open && (
+                        <div
+                          id={panelId}
+                          className="px-4 sm:px-5 pb-4 pt-1 space-y-3 bg-[#FAF9F7]/60 dark:bg-[#0F1115]/40"
+                        >
+                          {MEAL_TYPES.map((mealType) => {
+                            const meals = day.entries.filter((e) => e.mealType === mealType);
+                            if (meals.length === 0) return null;
+                            const mealKcal = Math.round(meals.reduce((sum, e) => sum + e.calories, 0));
+                            return (
+                              <div key={mealType}>
+                                <div className="flex items-baseline justify-between text-xs font-semibold mb-1">
+                                  <span>{mealType}</span>
+                                  <span className="font-mono tabular-nums text-[#6B7280] dark:text-[#9CA3AF]">
+                                    {mealKcal} kcal
+                                  </span>
+                                </div>
+                                <div className="rounded-xl border border-[#E6E3DD] dark:border-[#262A34] bg-white dark:bg-[#171A21] divide-y divide-[#E6E3DD] dark:divide-[#262A34]">
+                                  {meals.map((item) => (
+                                    <div key={item.id} className="px-3 py-2.5 flex items-center justify-between gap-3">
+                                      <div className="min-w-0">
+                                        <div className="text-sm font-medium truncate">{item.name}</div>
+                                        <div className="text-[11px] font-mono tabular-nums text-[#6B7280] dark:text-[#9CA3AF]">
+                                          {item.grams}g · {item.calories} kcal · P {item.proteinG} · C {item.carbsG} · F {item.fatG}
+                                        </div>
+                                      </div>
+                                      <button
+                                        type="button"
+                                        aria-label={`Log ${item.name} again on ${describeDate(selectedDate, todayIso)}`}
+                                        onClick={() => {
+                                          duplicateFoodEntry(item, item.mealType, selectedDate);
+                                          setTab('log');
+                                        }}
+                                        className="rounded-lg border border-[#E6E3DD] dark:border-[#262A34] px-3 py-1.5 text-xs font-semibold hover:bg-[#F5F3EF] dark:hover:bg-[#1F242E] min-h-[36px] shrink-0"
+                                      >
+                                        Log again
+                                      </button>
+                                    </div>
+                                  ))}
+                                </div>
+                              </div>
+                            );
+                          })}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedDate(day.date);
+                              setTab('log');
+                            }}
+                            className="text-xs font-semibold text-[#2E6F5E] dark:text-[#4BA38B] hover:underline min-h-[36px]"
+                          >
+                            Open this day in the Daily Log to edit
+                          </button>
+                        </div>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+              {historyDays.length > historyVisibleDays && (
+                <div className="p-3 border-t border-[#E6E3DD] dark:border-[#262A34] text-center">
+                  <button
+                    type="button"
+                    onClick={() => setHistoryVisibleDays((n) => n + 30)}
+                    className="rounded-xl border border-[#E6E3DD] dark:border-[#262A34] px-4 py-2 text-xs font-semibold hover:bg-[#F5F3EF] dark:hover:bg-[#1F242E] min-h-[40px]"
+                  >
+                    Show older days ({historyDays.length - historyVisibleDays} more)
+                  </button>
+                </div>
+              )}
+            </>
           )}
         </section>
       )}

@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  barWidthPct,
+  buildNutritionHistory,
+  calorieDayStatus,
   calculateAdaptiveTdee,
   calculateAgeFromDob,
   calculateBmi,
@@ -18,6 +21,7 @@ import {
   normalizeProfile,
   simulateRealisticProjection,
   summarizeDailyNutrition,
+  summarizeNutritionWeek,
   sumWaterMl,
   validateProfileMetrics,
 } from './calculations';
@@ -586,6 +590,113 @@ test('simulateRealisticProjection outputs optimistic-conservative date range, 6-
   });
   assert.ok(withBreaks.maintenanceWeeksIncluded >= 1);
   assert.ok((withBreaks.realisticWeeks ?? 0) > (withoutBreaks.realisticWeeks ?? 0));
+});
+
+test('summarizeDailyNutrition reports real percentages above 100 when targets are exceeded', () => {
+  const big = (id: string, date: string, cal: number, pro: number, createdAt: string): FoodLogEntry => ({
+    id,
+    date,
+    mealType: 'Dinner',
+    name: `Feast ${id}`,
+    grams: 500,
+    calories: cal,
+    proteinG: pro,
+    carbsG: 10,
+    fatG: 10,
+    source: 'manual',
+    isEstimated: true,
+    createdAt,
+  });
+  const over = summarizeDailyNutrition(
+    [big('a', '2026-12-10', sampleProfile.calorieTarget * 1.5, sampleProfile.proteinTargetG * 2, '2026-12-10T19:00:00Z')],
+    sampleProfile,
+  );
+  assert.equal(over.percentCalories, 150);
+  assert.equal(over.percentProtein, 200);
+  assert.ok(over.remaining.calories < 0);
+  assert.equal(barWidthPct(over.percentCalories), 100);
+  assert.equal(barWidthPct(-5), 0);
+  assert.equal(barWidthPct(42), 42);
+});
+
+test('buildNutritionHistory groups by day, newest first, with per-day totals', () => {
+  const mk = (id: string, date: string, cal: number, at: string): FoodLogEntry => ({
+    id,
+    date,
+    mealType: 'Lunch',
+    name: id,
+    grams: 100,
+    calories: cal,
+    proteinG: 10,
+    carbsG: 20,
+    fatG: 5,
+    source: 'manual',
+    isEstimated: true,
+    createdAt: at,
+  });
+  const days = buildNutritionHistory(
+    [
+      mk('b2', '2026-12-08', 200, '2026-12-08T13:00:00Z'),
+      mk('a1', '2026-12-10', 300, '2026-12-10T08:00:00Z'),
+      mk('b1', '2026-12-08', 100, '2026-12-08T09:00:00Z'),
+    ],
+    sampleProfile,
+  );
+  assert.deepEqual(days.map((d) => d.date), ['2026-12-10', '2026-12-08']);
+  assert.equal(days[1].summary.consumed.calories, 300);
+  assert.deepEqual(days[1].entries.map((e) => e.id), ['b1', 'b2']); // oldest first within a day
+  assert.deepEqual(buildNutritionHistory([], sampleProfile), []);
+});
+
+test('calorieDayStatus classifies calendar days', () => {
+  assert.equal(calorieDayStatus(false, 0), 'none');
+  assert.equal(calorieDayStatus(true, 40), 'low');
+  assert.equal(calorieDayStatus(true, 85), 'good');
+  assert.equal(calorieDayStatus(true, 100), 'good');
+  assert.equal(calorieDayStatus(true, 101), 'over');
+});
+
+test('summarizeNutritionWeek builds a Monday-first week with totals, averages and weekly percentages', () => {
+  const mk = (id: string, date: string, cal: number): FoodLogEntry => ({
+    id,
+    date,
+    mealType: 'Lunch',
+    name: id,
+    grams: 100,
+    calories: cal,
+    proteinG: 50,
+    carbsG: 100,
+    fatG: 20,
+    source: 'manual',
+    isEstimated: true,
+    createdAt: `${date}T12:00:00Z`,
+  });
+  const cal = sampleProfile.calorieTarget;
+  // 2026-12-09 is a Wednesday; its week runs Mon 2026-12-07 to Sun 2026-12-13.
+  const week = summarizeNutritionWeek(
+    [
+      mk('a', '2026-12-07', cal * 1.5), // over
+      mk('b', '2026-12-09', cal * 0.5),
+      mk('c', '2026-12-06', 999), // previous Sunday: must be excluded
+      mk('d', '2026-12-14', 999), // next Monday: must be excluded
+    ],
+    sampleProfile,
+    '2026-12-09',
+  );
+  assert.equal(week.weekStart, '2026-12-07');
+  assert.equal(week.weekEnd, '2026-12-13');
+  assert.equal(week.days.length, 7);
+  assert.equal(week.days[0].date, '2026-12-07');
+  assert.equal(week.days[6].date, '2026-12-13');
+  assert.equal(week.loggedDays, 2);
+  assert.equal(week.totals.calories, Math.round(cal * 2));
+  assert.equal(week.averagePerLoggedDay.calories, Math.round(cal));
+  assert.equal(week.weeklyTarget.calories, cal * 7);
+  assert.equal(week.percentOfWeeklyTarget.calories, Math.round((2 / 7) * 100));
+  assert.equal(week.daysOverCalories, 1);
+  const empty = summarizeNutritionWeek([], sampleProfile, '2026-12-09');
+  assert.equal(empty.loggedDays, 0);
+  assert.equal(empty.averagePerLoggedDay.calories, 0);
 });
 
 test('normalizeProfile & validateBackupJson migrate legacy profiles safely without dropping history', () => {

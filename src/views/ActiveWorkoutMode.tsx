@@ -254,7 +254,7 @@ export const ActiveWorkoutMode: React.FC = () => {
   const displayMistakes = activeCatalog?.commonMistakes ?? [];
   const displaySafety = activeCatalog?.safetyTips ?? [];
 
-  const prevPerformance = getLastExercisePerformance(currentExLog.exerciseId);
+  const prevPerformance = getLastExercisePerformance(currentExLog.replacedWithId ?? currentExLog.exerciseId);
   const overload = activeCatalog
     ? getProgressiveOverloadSuggestion(
         {

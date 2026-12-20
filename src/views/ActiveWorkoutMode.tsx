@@ -120,6 +120,45 @@ export const ActiveWorkoutMode: React.FC = () => {
     if (curRepsVal !== undefined) setRepsStr(String(curRepsVal));
   }, [draft?.currentExerciseIdx, draft?.currentSetIdx, curRepsVal]);
 
+  // A session saved before the programme update keeps its old (2-set) layout.
+  // Top it up to the current prescription without touching anything already logged.
+  const upgradedRef = useRef(false);
+  useEffect(() => {
+    if (upgradedRef.current || !draft) return;
+    upgradedRef.current = true;
+    const isDeload = !!draft.session.isDeload;
+    const needsUpgrade = draft.session.exercises.some((ex) => {
+      const cat = findCatalogExerciseById(ex.exerciseId);
+      if (!cat || ex.replacedWithId || ex.category === 'cardio') return false;
+      const want = isDeload ? Math.max(1, Math.min(2, Math.ceil(cat.sets * 0.67))) : cat.sets;
+      return ex.sets.length < want || (!ex.sets.some((st) => st.completed) && ex.sets[0]?.targetReps !== cat.repMax);
+    });
+    if (!needsUpgrade) return;
+    updateActiveDraft(
+      (prev) => ({
+        ...prev,
+        session: {
+          ...prev.session,
+          exercises: prev.session.exercises.map((ex) => {
+            const cat = findCatalogExerciseById(ex.exerciseId);
+            if (!cat || ex.replacedWithId || ex.category === 'cardio') return ex;
+            const want = isDeload ? Math.max(1, Math.min(2, Math.ceil(cat.sets * 0.67))) : cat.sets;
+            const untouched = !ex.sets.some((st) => st.completed);
+            const base = ex.sets.map((st) =>
+              untouched ? { ...st, targetReps: cat.repMax, reps: cat.repMin } : st,
+            );
+            const last = base[base.length - 1];
+            while (last && base.length < want) {
+              base.push({ ...last, setNumber: base.length + 1, completed: false, completedAt: undefined });
+            }
+            return { ...ex, sets: base };
+          }),
+        },
+      }),
+      true,
+    );
+  }, [draft, updateActiveDraft]);
+
   useEffect(() => {
     if (!showExerciseList) return;
     const onKey = (e: KeyboardEvent) => {

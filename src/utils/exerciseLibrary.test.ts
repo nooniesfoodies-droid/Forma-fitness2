@@ -176,3 +176,17 @@ test('Every library exercise has complete coaching content and honest picture ma
   assert.equal(getExerciseIllustrationSpec('goblet-squat')?.isExactPlateMatch, false);
   assert.equal(getExerciseIllustrationSpec('plank')?.isExactPlateMatch, false);
 });
+
+test('Every real exercise photo belongs to a library exercise and its files exist', async () => {
+  const { EXERCISE_PHOTO_META } = await import('../data/exercisePhotoMeta');
+  const dir = path.resolve(process.cwd(), 'src/assets/exercise-photos');
+  const ids = Object.keys(EXERCISE_PHOTO_META);
+  assert.ok(ids.length >= 60);
+  for (const id of ids) {
+    assert.ok(findCatalogExerciseById(id), `photo for unknown exercise ${id}`);
+    const meta = EXERCISE_PHOTO_META[id];
+    for (let i = 0; i < meta.frames; i += 1) {
+      assert.ok(fs.existsSync(path.join(dir, `${id}-${i}.jpg`)), `missing photo ${id}-${i}`);
+    }
+  }
+});

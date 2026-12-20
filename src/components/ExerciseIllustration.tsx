@@ -2,6 +2,7 @@ import React, { useId } from 'react';
 import { Info, Maximize2 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { PLATE_IMAGE_SRC } from '../data/exerciseIllustrations';
+import { getExercisePhoto } from '../data/exercisePhotos';
 import type { MuscleGroup } from '../types/fitness';
 import {
   getExerciseIllustrationSpec,
@@ -164,6 +165,7 @@ export const ExerciseIllustration: React.FC<ExerciseIllustrationProps> = ({
   const markerUid = useId().replace(/:/g, '');
   const spec = getExerciseIllustrationSpec(exerciseId);
   const imgSrc = spec ? PLATE_IMAGE_SRC[spec.plateKey] : undefined;
+  const photo = getExercisePhoto(exerciseId);
 
   const handleOpen = () => {
     if (!interactive) return;
@@ -173,6 +175,33 @@ export const ExerciseIllustration: React.FC<ExerciseIllustrationProps> = ({
       openExerciseDetail(exerciseId);
     }
   };
+
+  if (thumbnail && photo) {
+    const photoThumb = (
+      <div className="relative aspect-[3/2] w-full rounded-xl bg-white border border-[#E6E3DD] dark:border-[#353B48] overflow-hidden shadow-xs">
+        <img
+          src={photo.frames[0]}
+          alt={`${exerciseName} start position`}
+          loading="lazy"
+          className="w-full h-full object-contain select-none"
+        />
+        <span className="absolute bottom-1 right-1 rounded bg-white/90 p-0.5 text-[#18191B]" aria-hidden="true">
+          <Maximize2 className="w-3 h-3" />
+        </span>
+      </div>
+    );
+    if (!interactive) return photoThumb;
+    return (
+      <button
+        type="button"
+        onClick={handleOpen}
+        aria-label={`View full form guide for ${exerciseName}`}
+        className="block w-full text-left rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2E6F5E]"
+      >
+        {photoThumb}
+      </button>
+    );
+  }
 
   if (thumbnail) {
     if (!spec || !imgSrc) {
@@ -253,7 +282,29 @@ export const ExerciseIllustration: React.FC<ExerciseIllustrationProps> = ({
 
   return (
     <div className="rounded-xl border border-[#E6E3DD] dark:border-[#262A34] bg-[#F5F3EF] dark:bg-[#14171E] p-3 sm:p-4">
-      {spec && imgSrc ? (
+      {photo ? (
+        <div className={`${containerWidth} mx-auto`}>
+          <div className="grid grid-cols-2 gap-2">
+            {photo.frames.map((src, i) => (
+              <figure key={src} className="rounded-lg bg-white border border-[#E6E3DD] dark:border-[#353B48] overflow-hidden">
+                <img
+                  src={src}
+                  alt={`${exerciseName} ${i === 0 ? 'start' : 'finish'} position`}
+                  className="w-full aspect-[4/3] object-contain select-none"
+                />
+                <figcaption className="py-1 text-center text-[11px] font-semibold text-[#525866]">
+                  {photo.frames.length > 1 ? (i === 0 ? '1. Start' : '2. Finish') : 'Position'}
+                </figcaption>
+              </figure>
+            ))}
+          </div>
+          <div className="mt-2 text-[11px] text-[#525866] dark:text-[#A1A7B3] text-center font-medium">
+            {photo.approx
+              ? `Closest photo: ${photo.source}. Your exercise: ${exerciseName}. Follow the steps below for the exact movement.`
+              : `Photo: ${photo.source}`}
+          </div>
+        </div>
+      ) : spec && imgSrc ? (
         <div className={`${containerWidth} mx-auto`}>
           {interactive ? (
             <button
@@ -318,7 +369,7 @@ export const ExerciseIllustration: React.FC<ExerciseIllustrationProps> = ({
         <span className="inline-flex items-start gap-1.5">
           <span className="inline-block w-2.5 h-2.5 shrink-0 mt-0.5 rounded-sm bg-[#C92A2A]" aria-hidden="true" />
           <span>
-            <strong className="font-medium text-[#18191B] dark:text-[#F3F4F6]">Primary (Red):</strong>{' '}
+            <strong className="font-medium text-[#18191B] dark:text-[#F3F4F6]">{photo ? 'Primary:' : 'Primary (Red):'}</strong>{' '}
             {primaryMuscles.map((m) => MUSCLE_LABELS[m]).join(', ')}
           </span>
         </span>
@@ -326,12 +377,12 @@ export const ExerciseIllustration: React.FC<ExerciseIllustrationProps> = ({
           <span className="inline-flex items-start gap-1.5">
             <span className="inline-block w-2.5 h-2.5 shrink-0 mt-0.5 rounded-sm bg-[#E87E6B]" aria-hidden="true" />
             <span>
-              <strong className="font-medium text-[#18191B] dark:text-[#F3F4F6]">Secondary (Light Red):</strong>{' '}
+              <strong className="font-medium text-[#18191B] dark:text-[#F3F4F6]">{photo ? 'Secondary:' : 'Secondary (Light Red):'}</strong>{' '}
               {secondaryMuscles.map((m) => MUSCLE_LABELS[m]).join(', ')}
             </span>
           </span>
         )}
-        {spec && (
+        {spec && !photo && (
           <span className="inline-flex items-start gap-1.5">
             <span className="inline-block w-2.5 h-2.5 shrink-0 mt-0.5 rounded-sm bg-[#9CA3AF]" aria-hidden="true" />
             <span>Inactive: Grayscale</span>

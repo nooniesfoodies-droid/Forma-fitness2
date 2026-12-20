@@ -1,4 +1,5 @@
 import { WEEKLY_WORKOUT_SPLIT } from '../data/workoutProgram';
+import { EXTRA_EXERCISES } from '../data/extraExercises';
 import type {
   DayOfWeek,
   ExerciseCategory,
@@ -54,6 +55,8 @@ export interface ExerciseIllustrationSpec {
   finishLabel: string;
   labelPosition?: 'top' | 'bottom';
   variationLabel?: string;
+  /** Plain description of what the photo really shows. */
+  plateShows: string;
   isExactPlateMatch: boolean;
   arrows: MovementArrow[];
   callouts: CalloutItem[];
@@ -64,8 +67,9 @@ export interface CatalogExercise {
   name: string;
   isAlternative: boolean;
   parentPrimaryId?: string;
-  day: DayOfWeek;
-  workoutTitle: string;
+  /** Absent for library-only exercises that are not part of the weekly programme. */
+  day?: DayOfWeek;
+  workoutTitle?: string;
   category: ExerciseCategory;
   equipment: string;
   poseKey: ExercisePoseKey;
@@ -83,6 +87,8 @@ export interface CatalogExercise {
   commonMistakes: string[];
   safetyTips: string[];
   alternativeIds: string[];
+  /** True for library-only exercises (not in the weekly programme). */
+  isLibraryOnly?: boolean;
 }
 
 export const MUSCLE_LABELS: Record<MuscleGroup, string> = {
@@ -99,6 +105,31 @@ export const MUSCLE_LABELS: Record<MuscleGroup, string> = {
   hamstrings: 'Hamstrings',
   calves: 'Gastrocnemius & Soleus',
   cardio: 'Cardiorespiratory System',
+};
+
+export const PLATE_SHOWS: Record<ExerciseIllustrationPlateKey, string> = {
+  shoulder_press: 'seated dumbbell shoulder press',
+  bent_row: 'barbell bent-over row',
+  incline_press: 'incline dumbbell press',
+  lateral_raise: 'standing dumbbell lateral raise',
+  bicep_curl: 'EZ-bar biceps curl',
+  tricep_extension: 'seated overhead dumbbell triceps extension',
+  squat: 'barbell back squat',
+  rdl: 'barbell Romanian deadlift',
+  hip_thrust: 'barbell hip thrust on a bench',
+  calf_raise: 'standing dumbbell calf raise',
+  stationary_bike: 'stationary bike riding',
+  treadmill_intervals: 'treadmill running',
+  pullup: 'pull-up',
+  plank_ball: 'forearm plank on a stability ball',
+  bulgarian_split_squat: 'Bulgarian split squat',
+  kettlebell_swing: 'kettlebell swing',
+  side_lying_hip_abduction: 'side-lying hip abduction',
+  dead_bug: 'dead bug',
+  reverse_crunch: 'reverse crunch on a mat',
+  side_plank: 'side plank',
+  dumbbell_pullover: 'dumbbell pullover',
+  sliding_hamstring_curl: 'bridge hamstring curl on sliders',
 };
 
 export const PLATE_FILENAMES: Record<ExerciseIllustrationPlateKey, string> = {
@@ -441,7 +472,7 @@ const EXERCISE_PLATE_MAPPING: Record<string, ExerciseIllustrationMapping> = {
   },
   'cardio-walk-cycle': {
     plateKey: 'stationary_bike',
-    isExactPlateMatch: true,
+    isExactPlateMatch: false,
     variationLabel: 'Brisk walking or moderate Zone 2–3 stationary cycling (30–40 min)',
   },
   'alt-bike-endurance': {
@@ -457,19 +488,19 @@ const EXERCISE_PLATE_MAPPING: Record<string, ExerciseIllustrationMapping> = {
   'treadmill-intervals': { plateKey: 'treadmill_intervals', isExactPlateMatch: true },
   'alt-treadmill-walk-jog': {
     plateKey: 'treadmill_intervals',
-    isExactPlateMatch: true,
+    isExactPlateMatch: false,
     variationLabel: 'Incline brisk walking progression (2–5% grade)',
   },
   'alt-treadmill-walk': {
     plateKey: 'treadmill_intervals',
-    isExactPlateMatch: true,
+    isExactPlateMatch: false,
     variationLabel: 'Low-incline recovery & mobility walk',
   },
   'pullup-eccentric': { plateKey: 'pullup', isExactPlateMatch: true },
   'ball-stir-the-pot': { plateKey: 'plank_ball', isExactPlateMatch: true },
   'plank': {
     plateKey: 'plank_ball',
-    isExactPlateMatch: true,
+    isExactPlateMatch: false,
     variationLabel: 'Forearm isometric plank (keep glutes & ribs braced)',
     startLabel: '1. Elbow & Toe Alignment',
     finishLabel: '2. Rigid 30–60s Hold',
@@ -489,7 +520,7 @@ const EXERCISE_PLATE_MAPPING: Record<string, ExerciseIllustrationMapping> = {
   },
   'alt-db-calf-sat': {
     plateKey: 'calf_raise',
-    isExactPlateMatch: true,
+    isExactPlateMatch: false,
   },
 
   // Sibling biomechanical plates with clear variation cues
@@ -697,22 +728,15 @@ const EXERCISE_PLATE_MAPPING: Record<string, ExerciseIllustrationMapping> = {
     plateKey: 'side_plank',
     isExactPlateMatch: true,
   },
-  'mobility': {
-    plateKey: 'plank_ball',
-    isExactPlateMatch: false,
-    variationLabel: '5–10 min gentle hip, thoracic spine & ankle mobility flow',
-    startLabel: '1. Thoracic / Hip Setup',
-    finishLabel: '2. Slow End-Range Flow',
-  },
   'alt-hanging-knee-raise': {
-    plateKey: 'pullup',
+    plateKey: 'reverse_crunch',
     isExactPlateMatch: false,
     variationLabel: 'Wall-bar / pull-up bar hang: curl pelvis & knees upward to chest',
     startLabel: '1. Braced Bar Hang',
     finishLabel: '2. Curl Pelvis & Knees Up',
   },
   'hanging-knee-raise': {
-    plateKey: 'pullup',
+    plateKey: 'reverse_crunch',
     isExactPlateMatch: false,
     variationLabel: 'Wall-bar / pull-up bar hang: curl pelvis & knees upward to chest',
     startLabel: '1. Braced Bar Hang',
@@ -732,7 +756,7 @@ const EXERCISE_PLATE_MAPPING: Record<string, ExerciseIllustrationMapping> = {
     finishLabel: '2. Rib-to-Pelvis Curl',
   },
   'alt-db-pallof-twist': {
-    plateKey: 'plank_ball',
+    plateKey: 'side_plank',
     isExactPlateMatch: false,
     variationLabel: 'Seated oblique rotation (rotational core control)',
     startLabel: '1. Hinged Tall Spine',
@@ -815,7 +839,42 @@ export function flattenExerciseLibrary(): CatalogExercise[] {
   return list;
 }
 
-const CATALOG_CACHE: CatalogExercise[] = flattenExerciseLibrary();
+function buildExtraCatalog(): CatalogExercise[] {
+  return EXTRA_EXERCISES.map((x) => {
+    if (x.plate) {
+      EXERCISE_PLATE_MAPPING[x.id] = {
+        plateKey: x.plate,
+        isExactPlateMatch: !!x.exact,
+        variationLabel: x.picture,
+      };
+    }
+    return {
+      id: x.id,
+      name: x.name,
+      isAlternative: false,
+      isLibraryOnly: true,
+      category: x.category,
+      equipment: x.equipment,
+      poseKey: x.pose,
+      primaryMuscles: x.primary,
+      secondaryMuscles: x.secondary,
+      sets: x.sets,
+      repMin: x.reps[0],
+      repMax: x.reps[1],
+      repUnit: x.unit ?? 'reps',
+      recommendedWeightKg: 0,
+      incrementKg: x.category === 'isolation' ? 1 : 2.5,
+      restSeconds: x.rest,
+      instructions: x.how,
+      breathing: x.breathing,
+      commonMistakes: x.mistakes,
+      safetyTips: x.safety,
+      alternativeIds: [],
+    };
+  });
+}
+
+const CATALOG_CACHE: CatalogExercise[] = [...flattenExerciseLibrary(), ...buildExtraCatalog()];
 const CATALOG_MAP = new Map<string, CatalogExercise>(CATALOG_CACHE.map((c) => [c.id, c]));
 
 const LEGACY_EXERCISE_ALIASES: Record<string, string> = {
@@ -887,8 +946,8 @@ export function filterExerciseLibrary(opts: {
       const hay = [
         ex.name,
         ex.equipment,
-        ex.workoutTitle,
-        ex.day,
+        ex.workoutTitle ?? 'library',
+        ex.day ?? '',
         ...ex.primaryMuscles.map((m) => MUSCLE_LABELS[m]),
         ...ex.secondaryMuscles.map((m) => MUSCLE_LABELS[m]),
       ]
@@ -898,6 +957,68 @@ export function filterExerciseLibrary(opts: {
     }
     return true;
   });
+}
+
+
+function exerciseHaystack(ex: CatalogExercise): string {
+  return [
+    ex.name,
+    ex.equipment,
+    ex.category,
+    ...ex.primaryMuscles.map((m) => `${m} ${MUSCLE_LABELS[m]}`),
+    ...ex.secondaryMuscles.map((m) => `${m} ${MUSCLE_LABELS[m]}`),
+  ]
+    .join(' ')
+    .toLowerCase()
+    .replace(/[-_]/g, ' ');
+}
+
+/** Search the WHOLE library (programme + alternatives + extras) by name, equipment or muscle. */
+export function searchExerciseLibrary(query: string, excludeId?: string, limit = 40): CatalogExercise[] {
+  const tokens = query
+    .toLowerCase()
+    .replace(/[-_]/g, ' ')
+    .split(/\s+/)
+    .filter(Boolean);
+  if (tokens.length === 0) return [];
+  const scored: Array<{ ex: CatalogExercise; score: number }> = [];
+  for (const ex of CATALOG_CACHE) {
+    if (ex.id === excludeId) continue;
+    const hay = exerciseHaystack(ex);
+    if (!tokens.every((t) => hay.includes(t))) continue;
+    const name = ex.name.toLowerCase();
+    const score = tokens.reduce((n, t) => n + (name.includes(t) ? 2 : 0), 0) + (ex.isAlternative ? 0 : 1);
+    scored.push({ ex, score });
+  }
+  return scored
+    .sort((a, b) => b.score - a.score || a.ex.name.localeCompare(b.ex.name))
+    .slice(0, limit)
+    .map((s) => s.ex);
+}
+
+/**
+ * "Suggested" replacements: other exercises that train the same primary muscle(s),
+ * ranked by how much they overlap, then same category, then hand-picked alternatives first.
+ */
+export function getSuggestedReplacements(exerciseId: string, limit = 12): CatalogExercise[] {
+  const target = CATALOG_MAP.get(exerciseId);
+  if (!target) return [];
+  const direct = new Set(target.alternativeIds);
+  const scored: Array<{ ex: CatalogExercise; score: number }> = [];
+  for (const ex of CATALOG_CACHE) {
+    if (ex.id === exerciseId) continue;
+    const primaryOverlap = ex.primaryMuscles.filter((m) => target.primaryMuscles.includes(m)).length;
+    if (primaryOverlap === 0) continue;
+    const secondaryOverlap = ex.secondaryMuscles.filter((m) => target.primaryMuscles.includes(m)).length;
+    let score = primaryOverlap * 10 + secondaryOverlap;
+    if (ex.category === target.category) score += 3;
+    if (direct.has(ex.id)) score += 5;
+    scored.push({ ex, score });
+  }
+  return scored
+    .sort((a, b) => b.score - a.score || a.ex.name.localeCompare(b.ex.name))
+    .slice(0, limit)
+    .map((s) => s.ex);
 }
 
 export function getExerciseIllustrationSpec(exerciseId: string): ExerciseIllustrationSpec | undefined {
@@ -913,6 +1034,7 @@ export function getExerciseIllustrationSpec(exerciseId: string): ExerciseIllustr
     finishLabel: mapping.finishLabel ?? tpl.finishLabel,
     labelPosition: tpl.labelPosition,
     variationLabel: mapping.variationLabel,
+    plateShows: PLATE_SHOWS[mapping.plateKey],
     isExactPlateMatch: mapping.isExactPlateMatch,
     arrows: tpl.arrows,
     callouts: tpl.callouts,

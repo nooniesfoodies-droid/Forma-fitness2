@@ -13,7 +13,7 @@ export interface ProgrammePhaseInfo {
   phaseName: string;
   targetRirRange: string;
   targetRirDefault: number;
-  isIntroPhase: boolean; // Weeks 1-2: 2-set cap, lighter RIR
+  isIntroPhase: boolean; // Weeks 1-2: full volume, slightly higher RIR
   isScheduledDeload: boolean; // Weeks 6, 12, 18, 24
   isFatigueDeload: boolean;
   isDeloadWeek: boolean;
@@ -80,16 +80,16 @@ export function getProgrammePhaseInfo(
   if (isIntroPhase) {
     return {
       weekNumber,
-      phaseName: `Week ${weekNumber} · Foundation & Technique`,
-      targetRirRange: '3–4 RIR',
-      targetRirDefault: 3,
+      phaseName: `Week ${weekNumber} · Build-In (full volume)`,
+      targetRirRange: '2–3 RIR',
+      targetRirDefault: 2,
       isIntroPhase: true,
       isScheduledDeload: false,
       isFatigueDeload: false,
       isDeloadWeek: false,
-      setCap: 2,
+      setCap: null,
       guidanceNote:
-        'Weeks 1–2 Intro: capped at 2 working sets per strength exercise with 3–4 reps in reserve (RIR) to dial in technique and Day-1 baseline weights.',
+        'Full prescribed working sets from day one (e.g. 3 × 6–8 on heavy lifts). Stop each set 2–3 reps before failure, log your weights, and add reps before adding load.',
     };
   }
 

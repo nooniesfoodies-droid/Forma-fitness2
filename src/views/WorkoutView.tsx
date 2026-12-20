@@ -1,9 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { WorkoutCalendarBoard } from '../components/WorkoutCalendarBoard';
 import {
   AlertTriangle,
   ArrowDown,
   ArrowUp,
   BookOpen,
+  CalendarDays,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
@@ -39,12 +41,11 @@ import {
 import {
   filterExerciseLibrary,
   findCatalogExerciseById,
-  flattenExerciseLibrary,
   MUSCLE_LABELS,
 } from '../utils/exerciseLibrary';
 import { ActiveWorkoutMode } from './ActiveWorkoutMode';
 
-type WorkoutSubTab = 'split' | 'library' | 'custom';
+type WorkoutSubTab = 'split' | 'calendar' | 'library' | 'custom';
 
 export const WorkoutView: React.FC = () => {
   const {
@@ -112,7 +113,7 @@ export const WorkoutView: React.FC = () => {
     }
   }, [existingRecovery]);
 
-  const allLibraryExercises = useMemo(() => flattenExerciseLibrary(), []);
+  const allLibraryExercises = useMemo(() => filterExerciseLibrary({}), []);
 
   const filteredLibrary = useMemo(
     () =>
@@ -279,11 +280,12 @@ export const WorkoutView: React.FC = () => {
       <div
         role="tablist"
         aria-label="Workout workspace sections"
-        className="grid grid-cols-3 gap-1.5 rounded-2xl bg-[#EFECE6] dark:bg-[#171A21] p-1 border border-[#E6E3DD] dark:border-[#262A34]"
+        className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 rounded-2xl bg-[#EFECE6] dark:bg-[#171A21] p-1 border border-[#E6E3DD] dark:border-[#262A34]"
       >
         {(
           [
             { id: 'split', label: 'Weekly Split', Icon: Dumbbell },
+            { id: 'calendar', label: 'Calendar', Icon: CalendarDays },
             {
               id: 'library',
               label: `Exercise Library (${allLibraryExercises.length})`,
@@ -316,6 +318,8 @@ export const WorkoutView: React.FC = () => {
           );
         })}
       </div>
+
+      {activeTab === 'calendar' && <WorkoutCalendarBoard />}
 
       {/* TAB 1: WEEKLY SPLIT */}
       {activeTab === 'split' && (
@@ -804,7 +808,7 @@ export const WorkoutView: React.FC = () => {
                     <div>
                       <div className="text-[11px] font-medium text-[#6B7280] dark:text-[#9CA3AF] flex items-center justify-between gap-2">
                         <span className="capitalize">
-                          {ex.category} {ex.isAlternative ? '· Alternative' : `· ${ex.day}`}
+                          {ex.category} {ex.isAlternative ? '· Alternative' : ex.day ? `· ${ex.day}` : '· Library'}
                         </span>
                         <span className="font-mono">
                           {ex.sets}×{ex.repMin === ex.repMax ? ex.repMin : `${ex.repMin}–${ex.repMax}`} {ex.repUnit}

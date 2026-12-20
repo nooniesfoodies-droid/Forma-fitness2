@@ -17,11 +17,11 @@ test('getProgrammeWeekNumber and phase ranges cover all 26 weeks accurately', ()
   assert.equal(getProgrammeWeekNumber('2026-11-01', '2026-11-10'), 2);
   assert.equal(getProgrammeWeekNumber('2026-11-01', '2026-11-15'), 3);
 
-  // Weeks 1-2 Intro: 2-set cap, 3-4 RIR
+  // Weeks 1-2: full volume, 2-3 RIR
   const w1 = getProgrammePhaseInfo('2026-11-01', '2026-11-02');
   assert.equal(w1.isIntroPhase, true);
-  assert.equal(w1.setCap, 2);
-  assert.equal(w1.targetRirRange, '3–4 RIR');
+  assert.equal(w1.setCap, null);
+  assert.equal(w1.targetRirRange, '2–3 RIR');
   assert.equal(w1.isDeloadWeek, false);
 
   // Weeks 3-8 Base Hypertrophy
@@ -67,11 +67,11 @@ test('recovery fatigue check triggers deload only after 2 consecutive poor recov
   assert.equal(phase.isDeloadWeek, true);
 });
 
-test('applyPhaseToWorkoutPlan caps strength sets at 2 during Weeks 1-2 & deloads and reduces deload load to 85%', () => {
+test('applyPhaseToWorkoutPlan keeps full sets from week 1 but trims deloads and reduces deload load to 85%', () => {
   const monday = WEEKLY_WORKOUT_SPLIT.find((p) => p.day === 'Monday')!;
   const introPhase = getProgrammePhaseInfo('2026-11-01', '2026-11-02');
   const introMonday = applyPhaseToWorkoutPlan(monday, introPhase);
-  assert.equal(introMonday.exercises[0].sets, 2); // 3 capped to 2 in intro
+  assert.equal(introMonday.exercises[0].sets, 3); // full volume from day one
 
   const basePhase = getProgrammePhaseInfo('2026-11-01', '2026-11-24');
   const baseMonday = applyPhaseToWorkoutPlan(monday, basePhase);

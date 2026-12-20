@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { Droplets, Edit3, Plus, Trash2 } from 'lucide-react';
 import { ProgressRing, SimpleBarChart } from '../components/Charts';
 import { useApp } from '../context/AppContext';
+import { WaterCalendarBoard } from '../components/WaterCalendarBoard';
 import { addDaysISO, sumWaterMl } from '../utils/calculations';
 
 const QUICK_AMOUNTS = [150, 250, 330, 500, 750];
@@ -10,6 +11,7 @@ export const WaterView: React.FC = () => {
   const { data, selectedDate, addWaterEntry, updateWaterEntry, deleteWaterEntry } = useApp();
   const { profile, waterLogs } = data;
 
+  const [panel, setPanel] = useState<'today' | 'calendar'>('today');
   const [customMl, setCustomMl] = useState('300');
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editAmount, setEditAmount] = useState('');
@@ -22,7 +24,7 @@ export const WaterView: React.FC = () => {
   const remainingMl = Math.max(0, profile.waterTargetMl - consumedMl);
   const pct =
     profile.waterTargetMl > 0
-      ? Math.min(100, Math.round((consumedMl / profile.waterTargetMl) * 100))
+      ? Math.round((consumedMl / profile.waterTargetMl) * 100)
       : 0;
 
   const weeklyData = useMemo(() => {
@@ -43,8 +45,48 @@ export const WaterView: React.FC = () => {
     }
   };
 
+  const switcher = (
+    <div
+      role="tablist"
+      aria-label="Hydration view"
+      className="grid grid-cols-2 gap-1 rounded-2xl bg-[#EFECE6] dark:bg-[#171A21] p-1 border border-[#E6E3DD] dark:border-[#262A34]"
+    >
+      {(
+        [
+          ['today', 'Today'],
+          ['calendar', 'Calendar'],
+        ] as const
+      ).map(([id, label]) => (
+        <button
+          key={id}
+          type="button"
+          role="tab"
+          aria-selected={panel === id}
+          onClick={() => setPanel(id)}
+          className={`rounded-xl px-3 py-2.5 text-xs font-semibold min-h-[44px] transition-colors ${
+            panel === id
+              ? 'bg-white dark:bg-[#262A34] text-[#18191B] dark:text-white shadow-xs'
+              : 'text-[#6B7280] dark:text-[#9CA3AF] hover:text-[#18191B] dark:hover:text-white'
+          }`}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+
+  if (panel === 'calendar') {
+    return (
+      <div className="space-y-5">
+        {switcher}
+        <WaterCalendarBoard />
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-6">
+      {switcher}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
         {/* Hydration Summary & 1-Tap Controls */}
         <section className="lg:col-span-6 rounded-3xl border border-[#E6E3DD] dark:border-[#262A34] bg-white dark:bg-[#171A21] shadow-[0_2px_12px_-4px_rgba(24,25,27,0.04)] p-5 sm:p-6 space-y-5">

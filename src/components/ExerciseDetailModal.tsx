@@ -50,7 +50,7 @@ export const ExerciseDetailModal: React.FC = () => {
         <div className="sticky top-0 z-20 flex items-start justify-between gap-3 bg-white/95 dark:bg-[#171A21]/95 border-b border-[#E6E3DD] dark:border-[#262A34] px-5 py-4">
           <div className="min-w-0">
             <div className="text-[11px] font-semibold uppercase tracking-wider text-[#2E6F5E] dark:text-[#4BA38B]">
-              {exercise.category} · {exercise.day} ({exercise.workoutTitle})
+              {exercise.category} · {exercise.day ? `${exercise.day} (${exercise.workoutTitle})` : 'Exercise library'}
               {exercise.isAlternative ? ' · Alternative Variation' : ''}
             </div>
             <h2 className="text-lg sm:text-xl font-bold leading-snug mt-0.5">

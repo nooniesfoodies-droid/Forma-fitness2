@@ -70,6 +70,7 @@ test('100% of exercises have verified local .jpg illustrations, arrows, breathin
 
   for (const ex of catalog) {
     const spec = getExerciseIllustrationSpec(ex.id);
+    if (ex.id === 'mobility') continue; // no honest photo exists for a mobility flow
     assert.ok(spec, `Missing illustration spec for ${ex.id}`);
     const fullPath = path.join(imgDir, spec.plateFilename);
     assert.equal(fs.existsSync(fullPath), true, `Missing plate file for ${ex.id}: ${spec.plateFilename}`);
@@ -135,4 +136,43 @@ test('Custom workouts survive JSON backup validation and fresh Day 1 defaults', 
   assert.equal(validated.customWorkouts.length, 1);
   assert.equal(validated.customWorkouts[0].title, 'Custom Posterior Chain');
   assert.equal(validated.customWorkouts[0].exercises.length, 2);
+});
+
+test('Replace search covers the whole library, not just the daily alternatives', async () => {
+  const { searchExerciseLibrary, getSuggestedReplacements } = await import('./exerciseLibrary');
+  const everything = filterExerciseLibrary({});
+  assert.ok(everything.length >= 85, `library should have 85+ exercises, got ${everything.length}`);
+  assert.equal(new Set(everything.map((e) => e.id)).size, everything.length);
+
+  // Exercises that are NOT in today's list are findable
+  assert.ok(searchExerciseLibrary('deadlift').some((e) => e.id === 'x-bb-deadlift'));
+  assert.ok(searchExerciseLibrary('pull up').some((e) => e.id === 'x-pull-up'));
+  assert.ok(searchExerciseLibrary('hamstrings').length >= 4);
+  assert.deepEqual(searchExerciseLibrary('   '), []);
+  assert.ok(!searchExerciseLibrary('squat', 'goblet-squat').some((e) => e.id === 'goblet-squat'));
+
+  // Suggested = same primary muscle, never the exercise itself
+  const sug = getSuggestedReplacements('bb-bent-over-row');
+  assert.ok(sug.length >= 5);
+  assert.ok(!sug.some((e) => e.id === 'bb-bent-over-row'));
+  const target = findCatalogExerciseById('bb-bent-over-row')!;
+  for (const e of sug) {
+    assert.ok(e.primaryMuscles.some((m) => target.primaryMuscles.includes(m)), `${e.id} must share a primary muscle`);
+  }
+  // Every muscle group (except cardio-only) has at least 3 exercises
+  for (const m of ['shoulders','upper_back','lats','chest','biceps','triceps','forearms','core','glutes','quads','hamstrings','calves'] as const) {
+    assert.ok(filterExerciseLibrary({ muscle: m }).length >= 3, m);
+  }
+});
+
+test('Every library exercise has complete coaching content and honest picture mapping', () => {
+  for (const ex of filterExerciseLibrary({})) {
+    assert.ok(ex.instructions.length >= 1, `${ex.id} instructions`);
+    assert.ok(ex.commonMistakes.length >= 1 && ex.safetyTips.length >= 1, `${ex.id} tips`);
+    const spec = getExerciseIllustrationSpec(ex.id);
+    if (spec && !spec.isExactPlateMatch) assert.ok(spec.plateShows.length > 0);
+  }
+  assert.equal(getExerciseIllustrationSpec('mobility'), undefined);
+  assert.equal(getExerciseIllustrationSpec('goblet-squat')?.isExactPlateMatch, false);
+  assert.equal(getExerciseIllustrationSpec('plank')?.isExactPlateMatch, false);
 });

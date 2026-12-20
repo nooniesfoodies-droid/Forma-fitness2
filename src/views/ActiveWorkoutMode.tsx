@@ -24,10 +24,28 @@ import { ExerciseIllustration } from '../components/ExerciseIllustration';
 import { useApp } from '../context/AppContext';
 import {
   findCatalogExerciseById,
-  getSameMuscleAlternatives,
+  getSuggestedReplacements,
+  MUSCLE_LABELS,
+  searchExerciseLibrary,
 } from '../utils/exerciseLibrary';
 import { getProgressiveOverloadSuggestion } from '../utils/calculations';
 import { getExerciseProgress, jumpToExercise } from '../utils/workoutNavigation';
+
+const MUSCLE_SHORT: Record<keyof typeof MUSCLE_LABELS, string> = {
+  shoulders: 'Shoulders',
+  upper_back: 'Upper back',
+  lats: 'Lats',
+  chest: 'Chest',
+  biceps: 'Biceps',
+  triceps: 'Triceps',
+  forearms: 'Forearms',
+  core: 'Core',
+  glutes: 'Glutes',
+  quads: 'Quads',
+  hamstrings: 'Hamstrings',
+  calves: 'Calves',
+  cardio: 'Cardio',
+};
 
 function formatClock(totalSeconds: number): string {
   const s = Math.max(0, Math.floor(totalSeconds));
@@ -83,6 +101,7 @@ export const ActiveWorkoutMode: React.FC = () => {
   const draft = data.activeWorkoutDraft;
   const [showInstructions, setShowInstructions] = useState(false);
   const [showReplaceModal, setShowReplaceModal] = useState(false);
+  const [replaceQuery, setReplaceQuery] = useState('');
   const [showCancelConfirm, setShowCancelConfirm] = useState(false);
   const [showExerciseList, setShowExerciseList] = useState(false);
   const [weightStr, setWeightStr] = useState('');
@@ -224,8 +243,10 @@ export const ActiveWorkoutMode: React.FC = () => {
       .slice(currentExerciseIdx + 1)
       .find((e) => !e.skipped && e.sets.some((s) => !s.completed)) ?? null;
 
-  const replacementChoices = baseCatalog
-    ? getSameMuscleAlternatives(baseCatalog.id)
+  const refCatalog = baseCatalog ?? activeCatalog;
+  const suggestedChoices = refCatalog ? getSuggestedReplacements(refCatalog.id, 12) : [];
+  const searchResults = replaceQuery.trim()
+    ? searchExerciseLibrary(replaceQuery, activeCatalog?.id)
     : [];
 
   const displayInstructions = activeCatalog?.instructions ?? [];
@@ -393,6 +414,13 @@ export const ActiveWorkoutMode: React.FC = () => {
   const handleReplaceWithAlternative = (altId: string | null) => {
     if (!baseCatalog) return;
     const alt = altId ? findCatalogExerciseById(altId) : null;
+    const target = alt ?? baseCatalog;
+    const lastWeights = alt
+      ? (getLastExercisePerformance(alt.id)?.sets ?? [])
+          .filter((s) => s.completed)
+          .map((s) => s.weightKg)
+      : [];
+    const startWeight = lastWeights.length > 0 ? Math.max(...lastWeights) : null;
     updateActiveDraft(
       (prev) => ({
         ...prev,
@@ -402,8 +430,21 @@ export const ActiveWorkoutMode: React.FC = () => {
             idx === prev.currentExerciseIdx
               ? {
                   ...ex,
-                  exerciseName: alt ? alt.name : baseCatalog.name,
+                  exerciseName: target.name,
                   replacedWithId: alt ? alt.id : undefined,
+                  category: target.category,
+                  restSeconds: target.restSeconds,
+                  repUnit: target.repUnit,
+                  sets: ex.sets.map((st) =>
+                    st.completed
+                      ? st
+                      : {
+                          ...st,
+                          targetReps: target.repMax,
+                          reps: target.repMin,
+                          weightKg: alt ? (startWeight ?? 0) : st.weightKg,
+                        },
+                  ),
                 }
               : ex,
           ),
@@ -413,7 +454,45 @@ export const ActiveWorkoutMode: React.FC = () => {
       true,
     );
     setShowReplaceModal(false);
+    setReplaceQuery('');
   };
+
+  const renderReplaceRow = (ex: NonNullable<typeof baseCatalog>, label?: string) => (
+    <div
+      key={`${label ?? 'row'}-${ex.id}`}
+      className="rounded-xl border border-[#E6E3DD] dark:border-[#262A34] p-2.5 flex items-center gap-3 hover:bg-[#FAF9F7] dark:hover:bg-[#1F242E]"
+    >
+      <div className="w-20 shrink-0">
+        <ExerciseIllustration
+          exerciseId={ex.id}
+          exerciseName={ex.name}
+          primaryMuscles={ex.primaryMuscles}
+          secondaryMuscles={ex.secondaryMuscles}
+          thumbnail
+          onOpenDetail={(id) => {
+            setShowReplaceModal(false);
+            openExerciseDetail(id);
+          }}
+        />
+      </div>
+      <button
+        type="button"
+        onClick={() => handleReplaceWithAlternative(ex.id === baseCatalog?.id ? null : ex.id)}
+        className="flex-1 text-left min-w-0"
+      >
+        <div className="text-sm font-semibold">
+          {ex.name}
+          {label ? ` (${label})` : ''}
+        </div>
+        <div className="text-xs text-[#6B7280] dark:text-[#9CA3AF] truncate">
+          {ex.primaryMuscles.map((m) => MUSCLE_SHORT[m]).join(', ')} · {ex.equipment}
+        </div>
+        <div className="text-[11px] text-[#6B7280] dark:text-[#9CA3AF]">
+          {ex.sets} × {ex.repMin}–{ex.repMax} {ex.repUnit}
+        </div>
+      </button>
+    </div>
+  );
 
   return (
     <div className="min-h-screen flex flex-col bg-[#FAF9F7] dark:bg-[#0F1115] text-[#18191B] dark:text-[#F3F4F6]">
@@ -503,7 +582,7 @@ export const ActiveWorkoutMode: React.FC = () => {
             </button>
           </div>
           <div className="flex items-center gap-2">
-            {baseCatalog && replacementChoices.length > 0 && (
+            {baseCatalog && (
               <button
                 type="button"
                 onClick={() => setShowReplaceModal(true)}
@@ -1069,72 +1148,50 @@ export const ActiveWorkoutMode: React.FC = () => {
             className="w-full max-w-lg max-h-[85vh] overflow-y-auto rounded-2xl bg-white dark:bg-[#171A21] border border-[#E6E3DD] dark:border-[#262A34] p-5 space-y-4"
           >
             <div className="flex items-center justify-between">
-              <h3 className="text-base font-semibold">Replace Exercise (Same-Muscle Options)</h3>
+              <h3 className="text-base font-semibold">Replace Exercise</h3>
               <button
                 type="button"
                 aria-label="Close replace dialog"
-                onClick={() => setShowReplaceModal(false)}
+                onClick={() => {
+                  setShowReplaceModal(false);
+                  setReplaceQuery('');
+                }}
                 className="p-2 text-[#6B7280]"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="space-y-2.5">
-              <div className="rounded-xl border border-[#E6E3DD] dark:border-[#262A34] p-2.5 flex items-center gap-3 hover:bg-[#FAF9F7] dark:hover:bg-[#1F242E]">
-                <div className="w-20 shrink-0">
-                  <ExerciseIllustration
-                    exerciseId={baseCatalog.id}
-                    exerciseName={baseCatalog.name}
-                    primaryMuscles={baseCatalog.primaryMuscles}
-                    secondaryMuscles={baseCatalog.secondaryMuscles}
-                    thumbnail
-                    onOpenDetail={(id) => {
-                      setShowReplaceModal(false);
-                      openExerciseDetail(id);
-                    }}
-                  />
-                </div>
-                <button
-                  type="button"
-                  onClick={() => handleReplaceWithAlternative(null)}
-                  className="flex-1 text-left min-w-0"
-                >
-                  <div className="text-sm font-semibold">{baseCatalog.name} (Primary)</div>
-                  <div className="text-xs text-[#6B7280] dark:text-[#9CA3AF] truncate">
-                    {baseCatalog.equipment}
-                  </div>
-                </button>
+            <div>
+              <input
+                type="search"
+                value={replaceQuery}
+                onChange={(e) => setReplaceQuery(e.target.value)}
+                placeholder="Search any exercise, muscle or equipment…"
+                aria-label="Search exercises"
+                className="w-full rounded-xl border border-[#E6E3DD] dark:border-[#262A34] bg-white dark:bg-[#0F1115] px-3 py-2.5 text-sm"
+              />
+            </div>
+            {replaceQuery.trim() && (
+              <div className="space-y-2.5" data-testid="replace-search-results">
+                <h4 className="text-xs font-semibold uppercase tracking-wide text-[#6B7280] dark:text-[#9CA3AF]">
+                  Search results
+                </h4>
+                {searchResults.length === 0 ? (
+                  <p className="text-xs text-[#6B7280] dark:text-[#9CA3AF]">
+                    No exercise matches “{replaceQuery.trim()}”. Try a muscle (e.g. “hamstrings”) or equipment (e.g. “dumbbell”).
+                  </p>
+                ) : (
+                  searchResults.map((ex) => renderReplaceRow(ex, undefined))
+                )}
               </div>
-              {replacementChoices.map((alt) => (
-                <div
-                  key={alt.id}
-                  className="rounded-xl border border-[#E6E3DD] dark:border-[#262A34] p-2.5 flex items-center gap-3 hover:bg-[#FAF9F7] dark:hover:bg-[#1F242E]"
-                >
-                  <div className="w-20 shrink-0">
-                    <ExerciseIllustration
-                      exerciseId={alt.id}
-                      exerciseName={alt.name}
-                      primaryMuscles={alt.primaryMuscles}
-                      secondaryMuscles={alt.secondaryMuscles}
-                      thumbnail
-                      onOpenDetail={(id) => {
-                        setShowReplaceModal(false);
-                        openExerciseDetail(id);
-                      }}
-                    />
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => handleReplaceWithAlternative(alt.id)}
-                    className="flex-1 text-left min-w-0"
-                  >
-                    <div className="text-sm font-semibold">{alt.name}</div>
-                    <div className="text-xs text-[#6B7280] dark:text-[#9CA3AF] truncate">
-                      {alt.equipment}
-                    </div>
-                  </button>
-                </div>
-              ))}
+            )}
+            <div className="space-y-2.5" data-testid="replace-suggested">
+              <h4 className="text-xs font-semibold uppercase tracking-wide text-[#6B7280] dark:text-[#9CA3AF]">
+                Suggested
+                {refCatalog ? ` · ${refCatalog.primaryMuscles.map((m) => MUSCLE_SHORT[m]).join(' + ')}` : ''}
+              </h4>
+              {currentExLog.replacedWithId && baseCatalog && renderReplaceRow(baseCatalog, 'Original')}
+              {suggestedChoices.map((ex) => renderReplaceRow(ex))}
             </div>
           </div>
         </div>

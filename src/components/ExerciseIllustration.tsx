@@ -291,9 +291,9 @@ export const ExerciseIllustration: React.FC<ExerciseIllustrationProps> = ({
             </div>
           )}
 
-          {spec.variationLabel && (
+          {!spec.isExactPlateMatch && (
             <div className="mt-2 text-[11px] text-[#525866] dark:text-[#A1A7B3] text-center font-medium">
-              Movement family plate: {spec.variationLabel}
+              Closest photo: {spec.plateShows}. Your exercise: {exerciseName}. Follow the steps below for the exact movement.
             </div>
           )}
         </div>

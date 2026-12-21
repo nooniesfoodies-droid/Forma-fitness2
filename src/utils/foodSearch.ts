@@ -1,4 +1,5 @@
 import { WHOLE_FOOD_LIBRARY } from '../data/wholeFoods';
+import { COMMON_FOODS } from '../data/brandedFoods';
 import foodDatabase from '../data/foodDatabase.json';
 import type { WholeFoodItem } from '../types/fitness';
 
@@ -49,6 +50,11 @@ export function getAllSearchableFoods(): SearchableFood[] {
     curated: true,
     isDrink: /\b(milk|juice|water|tea|coffee|smoothie)\b/i.test(item.name),
   }));
+  const common: SearchableFood[] = COMMON_FOODS.map((item) => ({
+    ...item,
+    curated: true,
+    isDrink: !!item.isDrink,
+  }));
   const generic: SearchableFood[] = raw.foods.map(([name, catIdx, kcal, p, c, f, fib, sug, sat, salt], idx) => {
     const category = raw.categories[catIdx] ?? 'Other';
     const serving = servingFor(category);
@@ -70,7 +76,7 @@ export function getAllSearchableFoods(): SearchableFood[] {
       isDrink: category === DRINK_CATEGORY || /^(alcoholic beverage|carbonated)/i.test(name),
     };
   });
-  cachedAll = [...curated, ...generic];
+  cachedAll = [...curated, ...common, ...generic];
   return cachedAll;
 }
 
@@ -107,6 +113,13 @@ const SYNONYMS: Record<string, string> = {
   biscuit: 'cookies',
   biscuits: 'cookies',
   espresso: 'coffee espresso',
+  dragonfruit: 'dragon fruit',
+  pitaya: 'dragon fruit',
+  litchi: 'lychee',
+  clementine: 'mandarin',
+  satsuma: 'mandarin',
+  maltesers: 'chocolate',
+  cola: 'cola',
 };
 
 function expandQuery(query: string): string[] {

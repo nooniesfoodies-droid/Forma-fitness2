@@ -190,3 +190,30 @@ test('Every real exercise photo belongs to a library exercise and its files exis
     }
   }
 });
+
+test('everyday foods people look for are searchable offline (Milka, dragon fruit and friends)', async () => {
+  const { searchFoods } = await import('./foodSearch');
+  for (const [q, expected] of [
+    ['milka', 'Milka'],
+    ['dragon fruit', 'Dragon fruit'],
+    ['dragonfruit', 'Dragon fruit'],
+    ['pitaya', 'Dragon fruit'],
+    ['lychee', 'Lychee'],
+    ['nutella', 'Nutella'],
+    ['kinder bueno', 'Kinder Bueno'],
+    ['haribo', 'Haribo'],
+    ['coca cola', 'Coca-Cola'],
+  ] as const) {
+    const hits = searchFoods(q);
+    assert.ok(hits.length > 0, `${q} should find something`);
+    assert.ok(hits[0].name.includes(expected), `${q} -> ${hits[0].name}`);
+  }
+});
+
+test('week board includes fibre', async () => {
+  const { summarizeNutritionWeek } = await import('./calculations');
+  const profile = createFreshDayOneData().profile;
+  const week = summarizeNutritionWeek([], profile, '2026-12-21');
+  assert.equal(week.fibre.targetG, Math.round(profile.fibreTargetG * 7 * 10) / 10);
+  assert.equal(week.fibre.totalG, 0);
+});

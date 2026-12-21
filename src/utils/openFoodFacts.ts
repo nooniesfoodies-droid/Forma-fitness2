@@ -52,27 +52,58 @@ function mapOffProduct(raw: Record<string, unknown>): OpenFoodFactsProduct | nul
   };
 }
 
-export async function searchOpenFoodFacts(query: string): Promise<OpenFoodFactsProduct[]> {
-  const trimmed = query.trim();
-  if (!trimmed) return [];
-  const url = `https://world.openfoodfacts.org/cgi/search.pl?search_terms=${encodeURIComponent(
-    trimmed,
-  )}&search_simple=1&action=process&json=1&page_size=12&fields=code,product_name,product_name_en,brands,serving_size,nutriments`;
+const OFF_FIELDS = 'code,product_name,product_name_en,brands,serving_size,nutriments';
 
+async function fetchJson(url: string, timeoutMs: number): Promise<unknown> {
   const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 10000);
-  let res: Response;
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
   try {
-    res = await fetch(url, { signal: ctrl.signal });
+    const res = await fetch(url, { signal: ctrl.signal });
+    if (!res.ok) throw new Error(`Open Food Facts returned ${res.status}`);
+    return await res.json();
   } finally {
     clearTimeout(timer);
   }
-  if (!res.ok) {
-    throw new Error(`Open Food Facts returned ${res.status}`);
+}
+
+/**
+ * Search packaged foods. Tries the fast Open Food Facts search service first and falls
+ * back to the classic search, so a hiccup on one of them does not look like "offline".
+ */
+export async function searchOpenFoodFacts(query: string): Promise<OpenFoodFactsProduct[]> {
+  const trimmed = query.trim();
+  if (!trimmed) return [];
+  const q = encodeURIComponent(trimmed);
+  const attempts: Array<() => Promise<Record<string, unknown>[]>> = [
+    async () => {
+      const data = (await fetchJson(
+        `https://search.openfoodfacts.org/search?q=${q}&page_size=20&fields=${OFF_FIELDS}`,
+        8000,
+      )) as { hits?: Record<string, unknown>[] };
+      return data.hits ?? [];
+    },
+    async () => {
+      const data = (await fetchJson(
+        `https://world.openfoodfacts.org/cgi/search.pl?search_terms=${q}&search_simple=1&action=process&json=1&page_size=20&fields=${OFF_FIELDS}`,
+        10000,
+      )) as { products?: Record<string, unknown>[] };
+      return data.products ?? [];
+    },
+  ];
+
+  let lastError: unknown = null;
+  for (const attempt of attempts) {
+    try {
+      const raw = await attempt();
+      const mapped = raw.map(mapOffProduct).filter((p): p is OpenFoodFactsProduct => p !== null);
+      if (mapped.length > 0) return mapped;
+      lastError = null; // reachable but nothing found: still try the other service
+    } catch (err) {
+      lastError = err;
+    }
   }
-  const data = (await res.json()) as { products?: Record<string, unknown>[] };
-  const products = data.products ?? [];
-  return products.map(mapOffProduct).filter((p): p is OpenFoodFactsProduct => p !== null);
+  if (lastError) throw lastError instanceof Error ? lastError : new Error('Open Food Facts is unreachable');
+  return [];
 }
 
 export async function lookupOpenFoodFactsBarcode(

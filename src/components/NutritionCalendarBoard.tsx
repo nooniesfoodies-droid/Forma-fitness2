@@ -67,10 +67,12 @@ interface MacroRow {
   pct: number;
   remaining: number;
   bar: string;
+  /** Going over is good (fibre), so never shown in red. */
+  moreIsBetter?: boolean;
 }
 
 const MacroTile: React.FC<{ row: MacroRow; hasLogs: boolean }> = ({ row, hasLogs }) => {
-  const isOver = hasLogs && row.pct > 100;
+  const isOver = hasLogs && row.pct > 100 && !row.moreIsBetter;
   return (
     <div className="space-y-1.5 min-w-0">
       <div className="text-xs font-medium text-[#6B7280] dark:text-[#9CA3AF]">{row.title}</div>
@@ -214,6 +216,17 @@ export const NutritionCalendarBoard: React.FC<{ onOpenDailyLog: () => void }> = 
       remaining: day.remaining.fatG,
       bar: 'bg-[#7A6B8E]',
     },
+    {
+      key: 'fibre',
+      title: 'Fibre',
+      consumed: day.fibreG,
+      target: day.fibreTargetG,
+      unit: 'g',
+      pct: day.percentFibre,
+      remaining: round1(day.fibreTargetG - day.fibreG),
+      bar: 'bg-[#8AA14B]',
+      moreIsBetter: true,
+    },
   ];
 
   const weekRows = [
@@ -260,6 +273,18 @@ export const NutritionCalendarBoard: React.FC<{ onOpenDailyLog: () => void }> = 
       avg: week.averagePerLoggedDay.fatG,
       dailyTarget: profile.fatTargetG,
       bar: 'bg-[#7A6B8E]',
+    },
+    {
+      key: 'fibre',
+      title: 'Fibre',
+      unit: 'g',
+      total: week.fibre.totalG,
+      target: week.fibre.targetG,
+      pct: week.fibre.percent,
+      avg: week.fibre.averagePerLoggedDayG,
+      dailyTarget: profile.fibreTargetG,
+      bar: 'bg-[#8AA14B]',
+      moreIsBetter: true,
     },
   ];
 
@@ -567,7 +592,7 @@ export const NutritionCalendarBoard: React.FC<{ onOpenDailyLog: () => void }> = 
               <span className={`${MUTED} text-right`}>Avg / day logged</span>
             </div>
             {weekRows.map((r) => {
-              const isOver = week.loggedDays > 0 && r.pct > 100;
+              const isOver = week.loggedDays > 0 && r.pct > 100 && !r.moreIsBetter;
               return (
                 <div key={r.key} className="space-y-1.5">
                   <div className="grid grid-cols-[1fr_auto_auto] gap-x-4 items-baseline">
@@ -584,7 +609,7 @@ export const NutritionCalendarBoard: React.FC<{ onOpenDailyLog: () => void }> = 
                     </span>
                     <span
                       className={`text-xs font-mono tabular-nums text-right ${
-                        week.loggedDays > 0 && r.avg > r.dailyTarget ? OVER_TEXT : MUTED
+                        week.loggedDays > 0 && r.avg > r.dailyTarget && !r.moreIsBetter ? OVER_TEXT : MUTED
                       }`}
                     >
                       {r.avg} {r.unit}

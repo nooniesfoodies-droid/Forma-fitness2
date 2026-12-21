@@ -1825,6 +1825,8 @@ export interface NutritionWeekSummary {
   weeklyTarget: MacroSummary;
   /** Week total as % of the weekly target. Not capped, 120 means 20% over. */
   percentOfWeeklyTarget: { calories: number; proteinG: number; carbsG: number; fatG: number };
+  /** Fibre for the week: more is better, so going over is never flagged. */
+  fibre: { totalG: number; targetG: number; percent: number; averagePerLoggedDayG: number };
   daysOverCalories: number;
 }
 
@@ -1862,6 +1864,8 @@ export function summarizeNutritionWeek(
     fatG: profile.fatTargetG * 7,
   };
   const pct = (value: number, target: number) => (target > 0 ? Math.round((value / target) * 100) : 0);
+  const fibreTotal = round1(days.reduce((a, d) => a + d.summary.fibreG, 0));
+  const fibreTarget = round1((profile.fibreTargetG || 0) * 7);
   return {
     weekStart,
     weekEnd: addDaysISO(weekStart, 6),
@@ -1875,6 +1879,12 @@ export function summarizeNutritionWeek(
       proteinG: pct(totals.proteinG, weeklyTarget.proteinG),
       carbsG: pct(totals.carbsG, weeklyTarget.carbsG),
       fatG: pct(totals.fatG, weeklyTarget.fatG),
+    },
+    fibre: {
+      totalG: fibreTotal,
+      targetG: fibreTarget,
+      percent: pct(fibreTotal, fibreTarget),
+      averagePerLoggedDayG: n ? round1(fibreTotal / n) : 0,
     },
     daysOverCalories: logged.filter((d) => d.summary.percentCalories > 100).length,
   };

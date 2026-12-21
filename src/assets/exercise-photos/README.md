@@ -1,2 +1,3 @@
-Exercise photos come from the Free Exercise DB (https://github.com/yuhonas/free-exercise-db),
-released into the public domain under the Unlicense. Resized to max 520px for the app.
+Exercise illustrations derived from Everkinetic (https://github.com/everkinetic/data)
+via open-exercise-muscles (https://github.com/ABaiMate/open-exercise-muscles),
+licensed under CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/).

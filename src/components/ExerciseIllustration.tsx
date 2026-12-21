@@ -290,7 +290,7 @@ export const ExerciseIllustration: React.FC<ExerciseIllustrationProps> = ({
                 <img
                   src={src}
                   alt={`${exerciseName} ${i === 0 ? 'start' : 'finish'} position`}
-                  className="w-full aspect-[4/3] object-contain select-none"
+                  className="w-full aspect-square object-contain select-none"
                 />
                 <figcaption className="py-1 text-center text-[11px] font-semibold text-[#525866]">
                   {photo.frames.length > 1 ? (i === 0 ? '1. Start' : '2. Finish') : 'Position'}
@@ -300,8 +300,9 @@ export const ExerciseIllustration: React.FC<ExerciseIllustrationProps> = ({
           </div>
           <div className="mt-2 text-[11px] text-[#525866] dark:text-[#A1A7B3] text-center font-medium">
             {photo.approx
-              ? `Closest photo: ${photo.source}. Your exercise: ${exerciseName}. Follow the steps below for the exact movement.`
-              : `Photo: ${photo.source}`}
+              ? `Closest picture: ${photo.source}. Your exercise: ${exerciseName}. Follow the steps below for the exact movement.`
+              : `Picture: ${photo.source}`}
+            <div className="mt-0.5 text-[10px] opacity-70">Illustration: Everkinetic via open-exercise-muscles, CC BY-SA 4.0</div>
           </div>
         </div>
       ) : spec && imgSrc ? (
@@ -369,7 +370,7 @@ export const ExerciseIllustration: React.FC<ExerciseIllustrationProps> = ({
         <span className="inline-flex items-start gap-1.5">
           <span className="inline-block w-2.5 h-2.5 shrink-0 mt-0.5 rounded-sm bg-[#C92A2A]" aria-hidden="true" />
           <span>
-            <strong className="font-medium text-[#18191B] dark:text-[#F3F4F6]">{photo ? 'Primary:' : 'Primary (Red):'}</strong>{' '}
+            <strong className="font-medium text-[#18191B] dark:text-[#F3F4F6]">Primary (Red):</strong>{' '}
             {primaryMuscles.map((m) => MUSCLE_LABELS[m]).join(', ')}
           </span>
         </span>
@@ -377,12 +378,12 @@ export const ExerciseIllustration: React.FC<ExerciseIllustrationProps> = ({
           <span className="inline-flex items-start gap-1.5">
             <span className="inline-block w-2.5 h-2.5 shrink-0 mt-0.5 rounded-sm bg-[#E87E6B]" aria-hidden="true" />
             <span>
-              <strong className="font-medium text-[#18191B] dark:text-[#F3F4F6]">{photo ? 'Secondary:' : 'Secondary (Light Red):'}</strong>{' '}
+              <strong className="font-medium text-[#18191B] dark:text-[#F3F4F6]">Secondary (Light Red):</strong>{' '}
               {secondaryMuscles.map((m) => MUSCLE_LABELS[m]).join(', ')}
             </span>
           </span>
         )}
-        {spec && !photo && (
+        {(spec || photo) && (
           <span className="inline-flex items-start gap-1.5">
             <span className="inline-block w-2.5 h-2.5 shrink-0 mt-0.5 rounded-sm bg-[#9CA3AF]" aria-hidden="true" />
             <span>Inactive: Grayscale</span>

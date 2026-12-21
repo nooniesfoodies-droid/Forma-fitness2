@@ -181,7 +181,7 @@ test('Every real exercise photo belongs to a library exercise and its files exis
   const { EXERCISE_PHOTO_META } = await import('../data/exercisePhotoMeta');
   const dir = path.resolve(process.cwd(), 'src/assets/exercise-photos');
   const ids = Object.keys(EXERCISE_PHOTO_META);
-  assert.ok(ids.length >= 60);
+  assert.ok(ids.length >= 40);
   for (const id of ids) {
     assert.ok(findCatalogExerciseById(id), `photo for unknown exercise ${id}`);
     const meta = EXERCISE_PHOTO_META[id];

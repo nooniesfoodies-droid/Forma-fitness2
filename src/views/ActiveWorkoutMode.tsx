@@ -29,7 +29,10 @@ import {
   searchExerciseLibrary,
 } from '../utils/exerciseLibrary';
 import { getProgressiveOverloadSuggestion } from '../utils/calculations';
+import { EVEN_WEEK_VARIATION } from '../data/exerciseRotation';
 import { getExerciseProgress, jumpToExercise } from '../utils/workoutNavigation';
+
+const VARIATION_IDS = new Set(Object.values(EVEN_WEEK_VARIATION));
 
 const MUSCLE_SHORT: Record<keyof typeof MUSCLE_LABELS, string> = {
   shoulders: 'Shoulders',
@@ -129,7 +132,7 @@ export const ActiveWorkoutMode: React.FC = () => {
     const isDeload = !!draft.session.isDeload;
     const needsUpgrade = draft.session.exercises.some((ex) => {
       const cat = findCatalogExerciseById(ex.exerciseId);
-      if (!cat || ex.replacedWithId || ex.category === 'cardio') return false;
+      if (!cat || ex.replacedWithId || ex.category === 'cardio' || VARIATION_IDS.has(ex.exerciseId)) return false;
       const want = isDeload ? Math.max(1, Math.min(2, Math.ceil(cat.sets * 0.67))) : cat.sets;
       return ex.sets.length < want || (!ex.sets.some((st) => st.completed) && ex.sets[0]?.targetReps !== cat.repMax);
     });
@@ -141,7 +144,7 @@ export const ActiveWorkoutMode: React.FC = () => {
           ...prev.session,
           exercises: prev.session.exercises.map((ex) => {
             const cat = findCatalogExerciseById(ex.exerciseId);
-            if (!cat || ex.replacedWithId || ex.category === 'cardio') return ex;
+            if (!cat || ex.replacedWithId || ex.category === 'cardio' || VARIATION_IDS.has(ex.exerciseId)) return ex;
             const want = isDeload ? Math.max(1, Math.min(2, Math.ceil(cat.sets * 0.67))) : cat.sets;
             const untouched = !ex.sets.some((st) => st.completed);
             const base = ex.sets.map((st) =>

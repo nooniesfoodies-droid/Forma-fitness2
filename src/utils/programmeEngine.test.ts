@@ -146,3 +146,29 @@ test('resolveScheduledPlanForDay supports swappable workout day order without br
   assert.equal(resolved.title, 'Lower Body A');
   assert.equal(resolved.exercises[0].id, 'bb-hip-thrust');
 });
+
+test('even programme weeks rotate in same-muscle variations; odd weeks use the base exercises', async () => {
+  const { EVEN_WEEK_VARIATION } = await import('../data/exerciseRotation');
+  const { findCatalogExerciseById } = await import('./exerciseLibrary');
+  for (const day of WEEKLY_WORKOUT_SPLIT) {
+    const w1 = applyPhaseToWorkoutPlan(day, getProgrammePhaseInfo('2026-11-01', '2026-11-02'));
+    const w2 = applyPhaseToWorkoutPlan(day, getProgrammePhaseInfo('2026-11-01', '2026-11-09'));
+    assert.equal(w1.exercises.length, w2.exercises.length);
+    day.exercises.forEach((base, i) => {
+      assert.equal(w1.exercises[i].id, base.id, 'odd week keeps the base exercise');
+      const variantId = EVEN_WEEK_VARIATION[base.id];
+      if (!variantId) {
+        assert.equal(w2.exercises[i].id, base.id);
+        return;
+      }
+      const v = findCatalogExerciseById(variantId);
+      assert.ok(v, `variation ${variantId} must exist`);
+      assert.equal(w2.exercises[i].id, variantId);
+      assert.ok(
+        v.primaryMuscles.some((m) => base.primaryMuscles.includes(m)),
+        `${variantId} must train the same primary muscle as ${base.id}`,
+      );
+      assert.equal(w2.exercises[i].sets, w1.exercises[i].sets, 'same set count');
+    });
+  }
+});

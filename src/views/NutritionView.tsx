@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import { MealScanModal } from '../components/MealScanModal';
 import { NutritionCalendarBoard } from '../components/NutritionCalendarBoard';
+import { NutritionDaySummary, NutritionMeals } from '../components/NutritionDayLog';
 import { useApp } from '../context/AppContext';
 import { searchFoods, getAllSearchableFoods, FOOD_DATA_ATTRIBUTION } from '../utils/foodSearch';
 import { WaterView } from './WaterView';
@@ -730,7 +731,15 @@ export const NutritionView: React.FC<{ initialTab?: NutritionTab }> = ({ initial
       )}
 
       {/* Daily Summary Strip (log + history) */}
-      {(tab === 'log' || tab === 'history') && (
+      {tab === 'log' && (
+        <NutritionDaySummary
+          summary={summary}
+          profile={profile}
+          satFatLimitG={satFatLimitG}
+          onEditTargets={() => setActiveSection('settings')}
+        />
+      )}
+      {tab === 'history' && (
       <section className="rounded-3xl border border-[#E6E3DD] dark:border-[#262A34] bg-white dark:bg-[#171A21] shadow-[0_2px_12px_-4px_rgba(24,25,27,0.04)] p-5 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#6B7280] dark:text-[#9CA3AF]">
           <span>
@@ -857,151 +866,26 @@ export const NutritionView: React.FC<{ initialTab?: NutritionTab }> = ({ initial
 
       {/* TAB 1: DAILY LOG BY MEAL */}
       {tab === 'log' && (
-        <div className="space-y-4">
-          {MEAL_TYPES.map((mealType) => {
-            const entries = dayFoods.filter((f) => f.mealType === mealType);
-            const mealKcal = Math.round(entries.reduce((s, e) => s + e.calories, 0));
-            const mealPro = round1(entries.reduce((s, e) => s + e.proteinG, 0));
-            const mealCarb = round1(entries.reduce((s, e) => s + e.carbsG, 0));
-            const mealFat = round1(entries.reduce((s, e) => s + e.fatG, 0));
-            const mealFibre = round1(entries.reduce((s, e) => s + (e.fibreG ?? 0), 0));
-            const mealSugar = round1(entries.reduce((s, e) => s + (e.sugarG ?? 0), 0));
-            const mealSat = round1(entries.reduce((s, e) => s + (e.saturatedFatG ?? 0), 0));
-            const mealSalt = Math.round(entries.reduce((s, e) => s + (e.saltG ?? 0), 0) * 100) / 100;
-
-            return (
-              <section
-                key={mealType}
-                className="rounded-3xl border border-[#E6E3DD] dark:border-[#262A34] bg-white dark:bg-[#171A21] shadow-[0_2px_12px_-4px_rgba(24,25,27,0.04)] overflow-hidden"
-              >
-                <div className="px-5 py-3.5 border-b border-[#E6E3DD] dark:border-[#262A34] flex items-center justify-between gap-3">
-                  <div>
-                    <h3 className="text-sm font-semibold">{mealType}</h3>
-                    <p className="text-xs font-mono tabular-nums text-[#6B7280] dark:text-[#9CA3AF]">
-                      {mealKcal} kcal · P {mealPro}g · C {mealCarb}g · F {mealFat}g · Fibre {mealFibre}g
-                    </p>
-                    <p className="text-[11px] font-mono tabular-nums text-[#6B7280] dark:text-[#9CA3AF]">
-                      Sugar {mealSugar}g · Sat. fat {mealSat}g · Salt {mealSalt}g
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setTargetMealType(mealType);
-                      setTab('add');
-                    }}
-                    className="inline-flex items-center gap-1 rounded-lg border border-[#E6E3DD] dark:border-[#262A34] px-3 py-1.5 text-xs font-medium hover:bg-[#F5F3EF] dark:hover:bg-[#1F242E] min-h-[36px]"
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                    Add
-                  </button>
-                </div>
-
-                {entries.length === 0 ? (
-                  <p className="px-5 py-4 text-xs text-[#6B7280] dark:text-[#9CA3AF]">
-                    Nothing logged for {mealType.toLowerCase()} on {selectedDate}.
-                  </p>
-                ) : (
-                  <div className="divide-y divide-[#E6E3DD] dark:divide-[#262A34]">
-                    {entries.map((item) => (
-                      <div
-                        key={item.id}
-                        className="px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-                      >
-                        <div className="flex items-start gap-3 min-w-0">
-                          {item.photoDataUrl && (
-                            <img
-                              src={item.photoDataUrl}
-                              alt={item.name}
-                              className="w-12 h-12 rounded-lg object-cover shrink-0 border border-[#E6E3DD] dark:border-[#262A34]"
-                            />
-                          )}
-                          <div className="min-w-0">
-                            <div className="text-sm font-medium truncate">
-                              {item.name}
-                              {item.brand ? ` (${item.brand})` : ''}
-                            </div>
-                            <div className="text-xs text-[#6B7280] dark:text-[#9CA3AF] font-mono tabular-nums mt-0.5">
-                              {item.grams} g · {item.calories} kcal · P {item.proteinG}g · C{' '}
-                              {item.carbsG}g · F {item.fatG}g
-                              {item.fibreG ? ` · Fibre ${item.fibreG}g` : ''}
-                              {item.sugarG != null ? ` · Sugar ${item.sugarG}g` : ''}
-                              {item.saturatedFatG != null ? ` · Sat ${item.saturatedFatG}g` : ''}
-                              {item.saltG != null ? ` · Salt ${item.saltG}g` : ''}
-                              {item.isEstimated ? ' · Est.' : ''}
-                            </div>
-                          </div>
-                        </div>
-
-                        <div className="flex items-center gap-1.5 shrink-0">
-                          <button
-                            type="button"
-                            aria-label={`Save ${item.name} to favourites`}
-                            onClick={() =>
-                              saveMealTemplate({
-                                name: item.name,
-                                defaultMealType: item.mealType,
-                                grams: item.grams,
-                                calories: item.calories,
-                                proteinG: item.proteinG,
-                                carbsG: item.carbsG,
-                                fatG: item.fatG,
-                                fibreG: item.fibreG,
-                                sugarG: item.sugarG,
-                                saturatedFatG: item.saturatedFatG,
-                                saltG: item.saltG,
-                                isFavourite: true,
-                              })
-                            }
-                            className="p-2 rounded-lg text-[#6B7280] hover:text-[#2E6F5E] hover:bg-[#F5F3EF] dark:hover:bg-[#1F242E] min-h-[38px] min-w-[38px] flex items-center justify-center"
-                          >
-                            <Bookmark className="w-4 h-4" />
-                          </button>
-                          <button
-                            type="button"
-                            aria-label={`Duplicate ${item.name}`}
-                            onClick={() => duplicateFoodEntry(item)}
-                            className="p-2 rounded-lg text-[#6B7280] hover:text-[#18191B] dark:hover:text-white hover:bg-[#F5F3EF] dark:hover:bg-[#1F242E] min-h-[38px] min-w-[38px] flex items-center justify-center"
-                          >
-                            <Copy className="w-4 h-4" />
-                          </button>
-                          <button
-                            type="button"
-                            aria-label={`Edit ${item.name}`}
-                            onClick={() => {
-                              if (item.mealBreakdown) {
-                                setScanModalState({
-                                  breakdown: item.mealBreakdown,
-                                  mealType: item.mealType,
-                                  previewPhotoUrl: item.photoDataUrl,
-                                  editingEntryId: item.id,
-                                });
-                              } else {
-                                setEditError(null);
-                                setEditingEntry(item);
-                              }
-                            }}
-                            className="p-2 rounded-lg text-[#6B7280] hover:text-[#18191B] dark:hover:text-white hover:bg-[#F5F3EF] dark:hover:bg-[#1F242E] min-h-[38px] min-w-[38px] flex items-center justify-center"
-                          >
-                            <Edit3 className="w-4 h-4" />
-                          </button>
-                          <button
-                            type="button"
-                            aria-label={`Delete ${item.name}`}
-                            onClick={() => deleteFoodEntry(item.id)}
-                            className="p-2 rounded-lg text-[#6B7280] hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30 min-h-[38px] min-w-[38px] flex items-center justify-center"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </section>
-            );
-          })}
-        </div>
+        <NutritionMeals
+          dayFoods={dayFoods}
+          onAddToMeal={(mealType) => {
+            setTargetMealType(mealType);
+            setTab('add');
+          }}
+          onFullEdit={(item) => {
+            if (item.mealBreakdown) {
+              setScanModalState({
+                breakdown: item.mealBreakdown,
+                mealType: item.mealType,
+                previewPhotoUrl: item.photoDataUrl,
+                editingEntryId: item.id,
+              });
+            } else {
+              setEditError(null);
+              setEditingEntry(item);
+            }
+          }}
+        />
       )}
 
       {tab === 'water' && <WaterView />}

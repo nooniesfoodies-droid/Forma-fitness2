@@ -6,7 +6,9 @@ import type {
   WorkoutDayPlan,
   WorkoutSession,
 } from '../types/fitness';
+import { EVEN_WEEK_VARIATION } from '../data/exerciseRotation';
 import { daysBetweenISO, round1 } from './calculations';
+import { findCatalogExerciseById } from './exerciseLibrary';
 
 export interface ProgrammePhaseInfo {
   weekNumber: number; // 1..26+
@@ -230,6 +232,32 @@ export function evaluateProgressionCandidate(
   };
 }
 
+/** Swap in this week's variation (even weeks) keeping the slot's sets, reps and rest. */
+export function applyWeeklyVariation(exercise: ExerciseDefinition, weekNumber: number): ExerciseDefinition {
+  if (weekNumber % 2 !== 0) return exercise;
+  const variantId = EVEN_WEEK_VARIATION[exercise.id];
+  const v = variantId ? findCatalogExerciseById(variantId) : undefined;
+  if (!v || v.category === 'cardio') return exercise;
+  return {
+    ...exercise,
+    id: v.id,
+    name: v.name,
+    equipment: v.equipment,
+    primaryMuscles: v.primaryMuscles,
+    secondaryMuscles: v.secondaryMuscles,
+    poseKey: v.poseKey,
+    repUnit: v.repUnit,
+    recommendedWeightKg: v.recommendedWeightKg,
+    incrementKg: v.incrementKg,
+    instructions: v.instructions,
+    breathing: v.breathing,
+    commonMistakes: v.commonMistakes,
+    safetyTips: v.safetyTips,
+    alternatives: [],
+    ...(v.repUnit !== exercise.repUnit ? { repMin: v.repMin, repMax: v.repMax } : {}),
+  };
+}
+
 export function applyPhaseToWorkoutPlan(
   plan: WorkoutDayPlan,
   phase: ProgrammePhaseInfo,
@@ -237,10 +265,10 @@ export function applyPhaseToWorkoutPlan(
   if (plan.isRestDay) return plan;
   return {
     ...plan,
-    exercises: plan.exercises.map((ex) => ({
-      ...ex,
-      sets: getEffectiveSetsForExercise(ex, phase),
-    })),
+    exercises: plan.exercises.map((base) => {
+      const ex = applyWeeklyVariation(base, phase.weekNumber);
+      return { ...ex, sets: getEffectiveSetsForExercise(ex, phase) };
+    }),
   };
 }
 

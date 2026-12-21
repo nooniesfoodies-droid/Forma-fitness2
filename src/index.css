@@ -54,3 +54,23 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+/* iOS Safari zooms the whole page when a field with text smaller than 16px is focused.
+   Keep every field at 16px on touch screens so the page never jumps. */
+@media (hover: none) and (pointer: coarse) {
+  input:not([type='checkbox']):not([type='radio']):not([type='range']),
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+}
+
+/* No double-tap zoom on buttons and controls. */
+button,
+a,
+summary,
+label,
+select,
+input {
+  touch-action: manipulation;
+}

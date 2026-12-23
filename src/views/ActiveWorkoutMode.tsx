@@ -195,21 +195,28 @@ export const ActiveWorkoutMode: React.FC = () => {
     return { nextExIdx: fromExIdx, nextSetIdx: fromSetIdx };
   };
 
-  // 1-second authoritative tick for workout duration + rest timer (both pause when isPaused is true)
+  // Wall-clock tick for workout duration + rest timer (both pause when isPaused is true).
+  // Phones freeze timers while the app is in the background, so we never assume "1 tick = 1 second":
+  // each tick advances by the real time elapsed since the last one, and we also catch up the moment
+  // the app becomes visible again.
   useEffect(() => {
     if (!draft || draft.isPaused) return;
 
-    const interval = window.setInterval(() => {
+    const tick = () => {
       updateActiveDraft((prev) => {
         if (prev.isPaused) return prev;
+        const now = Date.now();
+        const last = prev.lastTickAt || now - 1000;
+        const delta = Math.max(0, Math.min(6 * 3600, Math.floor((now - last) / 1000)));
+        if (delta <= 0) return prev;
         let nextRestRemaining = prev.restRemainingSec;
         let nextIsResting = prev.isResting;
         let nextExIdx = prev.currentExerciseIdx;
         let nextSetIdx = prev.currentSetIdx;
 
         if (prev.isResting) {
-          if (prev.restRemainingSec > 1) {
-            nextRestRemaining = prev.restRemainingSec - 1;
+          if (prev.restRemainingSec > delta) {
+            nextRestRemaining = prev.restRemainingSec - delta;
           } else {
             // Rest finished — advance automatically to next remaining set or exercise!
             nextRestRemaining = 0;
@@ -228,18 +235,32 @@ export const ActiveWorkoutMode: React.FC = () => {
           ...prev,
           session: {
             ...prev.session,
-            elapsedSeconds: prev.session.elapsedSeconds + 1,
+            elapsedSeconds: prev.session.elapsedSeconds + delta,
           },
           restRemainingSec: nextRestRemaining,
           isResting: nextIsResting,
           currentExerciseIdx: nextExIdx,
           currentSetIdx: nextSetIdx,
-          lastTickAt: Date.now(),
+          // keep the sub-second remainder so the clock never drifts
+          lastTickAt: last + delta * 1000,
         };
       });
-    }, 1000);
+    };
 
-    return () => window.clearInterval(interval);
+    const interval = window.setInterval(tick, 1000);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') tick();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('focus', tick);
+    window.addEventListener('pageshow', tick);
+
+    return () => {
+      window.clearInterval(interval);
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('focus', tick);
+      window.removeEventListener('pageshow', tick);
+    };
   }, [draft?.isPaused, Boolean(draft), updateActiveDraft]);
 
   // Trigger sound/vibration cue when rest countdown finishes naturally

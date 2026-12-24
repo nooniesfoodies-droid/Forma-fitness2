@@ -53,6 +53,13 @@ export const EXTRA_EXERCISES: ExtraExerciseSeed[] = [
     plate: 'bent_row', picture: 'Barbell bent-over row (same pulling pattern, no bench support)',
   },
   {
+    id: 'x-seal-row', name: 'Seal row', equipment: 'Barbell or dumbbells + raised flat bench', category: 'compound', pose: 'bent_row',
+    primary: ['upper_back', 'lats'], secondary: ['biceps', 'shoulders'], sets: 3, reps: [6, 10], rest: 120,
+    how: ['Raise a flat bench on sturdy blocks or plates so your arms can hang straight without the weight touching the floor.', 'Lie face down, chest and hips on the bench, and pull the bar or dumbbells up toward the bench, elbows driving back.', 'Squeeze your shoulder blades for 1 second, then lower until your arms are straight.'],
+    breathing: B, mistakes: ['Lifting your chest or legs to heave the weight', 'Cutting the range short at the bottom'], safety: ['Check the raised bench is completely stable before you lie on it', 'Keep your neck neutral, looking at the floor'],
+    plate: 'bent_row', picture: 'Barbell bent-over row (same pulling pattern; seal row is done lying on a raised bench)',
+  },
+  {
     id: 'x-db-shrug', name: 'Dumbbell shrug', equipment: 'Dumbbells', category: 'isolation', pose: 'bent_row',
     primary: ['upper_back'], secondary: ['forearms', 'shoulders'], sets: 3, reps: [10, 15], rest: 60,
     how: ['Stand tall holding heavy dumbbells at your sides.', 'Lift your shoulders straight up toward your ears and pause for 1 second.', 'Lower slowly. Do not roll the shoulders.'],

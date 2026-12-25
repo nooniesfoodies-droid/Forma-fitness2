@@ -213,6 +213,27 @@ function reconcileActiveDraftElapsed(draft: ActiveWorkoutDraft): ActiveWorkoutDr
   };
 }
 
+/**
+ * An unfinished workout lives in a single "draft" slot. Starting another workout used to overwrite it
+ * silently, which lost any sets already logged. This moves a draft that has at least one completed set
+ * into the history (as a finished, partly-done session) before the slot is reused.
+ */
+export function archiveDraftIntoHistory(prev: FullAppData): FullAppData['workoutSessions'] {
+  const draft = prev.activeWorkoutDraft;
+  if (!draft) return prev.workoutSessions;
+  const hasLoggedSets = draft.session.exercises.some(
+    (e) => !e.skipped && e.sets.some((st) => st.completed),
+  );
+  if (!hasLoggedSets) return prev.workoutSessions;
+  if (prev.workoutSessions.some((w) => w.id === draft.session.id)) return prev.workoutSessions;
+  const saved: WorkoutSession = {
+    ...draft.session,
+    status: 'completed',
+    finishedAt: new Date().toISOString(),
+  };
+  return [saved, ...prev.workoutSessions];
+}
+
 import { getPreviousCompletedWeekRange, isMondayISO } from '../utils/recapEngine';
 
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -681,7 +702,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         lastTickAt: Date.now(),
       };
 
-      mutateData((prev) => ({ ...prev, activeWorkoutDraft: draft }), true);
+      mutateData(
+        (prev) => ({ ...prev, workoutSessions: archiveDraftIntoHistory(prev), activeWorkoutDraft: draft }),
+        true,
+      );
       setActiveSection('workout');
       setIsWorkoutActiveScreen(true);
     },
@@ -811,7 +835,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         lastTickAt: Date.now(),
       };
 
-      mutateData((prev) => ({ ...prev, activeWorkoutDraft: draft }), true);
+      mutateData(
+        (prev) => ({ ...prev, workoutSessions: archiveDraftIntoHistory(prev), activeWorkoutDraft: draft }),
+        true,
+      );
       setActiveSection('workout');
       setIsWorkoutActiveScreen(true);
     },

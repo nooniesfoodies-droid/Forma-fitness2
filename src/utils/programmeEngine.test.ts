@@ -92,8 +92,8 @@ test('applyPhaseToWorkoutPlan keeps full sets from week 1 but trims deloads and 
 });
 
 test('evaluateProgressionCandidate requires confirmation readiness and ignores deload or 0-RIR grind sessions', () => {
-  const monday = WEEKLY_WORKOUT_SPLIT.find((p) => p.day === 'Monday')!;
-  const ex = monday.exercises[0]; // 3 x 8-12 reps, +2.5 kg
+  const thursday = WEEKLY_WORKOUT_SPLIT.find((p) => p.day === 'Thursday')!;
+  const ex = thursday.exercises.find((e) => e.id === 'bb-bent-over-row')!; // +2.5 kg
 
   const normalLog: SessionExerciseLog = {
     exerciseId: ex.id,

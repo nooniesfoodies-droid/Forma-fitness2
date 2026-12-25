@@ -23,6 +23,7 @@ export type DayOfWeek =
 export type MuscleGroup =
   | 'shoulders'
   | 'upper_back'
+  | 'lower_back'
   | 'lats'
   | 'chest'
   | 'biceps'

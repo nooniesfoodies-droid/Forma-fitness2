@@ -37,6 +37,7 @@ const VARIATION_IDS = new Set(Object.values(EVEN_WEEK_VARIATION));
 const MUSCLE_SHORT: Record<keyof typeof MUSCLE_LABELS, string> = {
   shoulders: 'Shoulders',
   upper_back: 'Upper back',
+  lower_back: 'Lower back',
   lats: 'Lats',
   chest: 'Chest',
   biceps: 'Biceps',

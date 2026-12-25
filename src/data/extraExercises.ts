@@ -134,12 +134,6 @@ export const EXTRA_EXERCISES: ExtraExerciseSeed[] = [
     breathing: B, mistakes: ['Hips drifting away from the bench', 'Shoulders rolling forward'], safety: ['Stay shallow if your shoulders feel pinched'],
   },
   {
-    id: 'x-wrist-curl', name: 'Dumbbell wrist curl', equipment: 'Dumbbells + bench', category: 'isolation', pose: 'bicep_curl',
-    primary: ['forearms'], secondary: [], sets: 2, reps: [12, 20], rest: 45,
-    how: ['Rest your forearms on your thighs, palms up, wrists hanging off the knees.', 'Curl the weight up using only your wrists.', 'Lower slowly to a full stretch.'],
-    breathing: 'Breathe steadily.', mistakes: ['Lifting your forearms off your legs'], safety: ['Keep the weight light and the tempo slow'],
-  },
-  {
     id: 'x-front-squat', name: 'Barbell front squat', equipment: 'Barbell + rack', category: 'compound', pose: 'squat',
     primary: ['quads'], secondary: ['glutes', 'core', 'upper_back'], sets: 3, reps: [5, 8], rest: 150,
     how: ['Rest the bar on your front shoulders, elbows high.', 'Sit straight down, knees tracking over your toes.', 'Drive up through mid-foot, keeping elbows high.'],

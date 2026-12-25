@@ -1,4 +1,4 @@
-import { WEEKLY_WORKOUT_SPLIT } from '../data/workoutProgram';
+import { WEEKLY_WORKOUT_SPLIT, LIBRARY_ONLY_PROGRAMME_EXERCISES } from '../data/workoutProgram';
 import { EXTRA_EXERCISES } from '../data/extraExercises';
 import type {
   DayOfWeek,
@@ -94,6 +94,7 @@ export interface CatalogExercise {
 export const MUSCLE_LABELS: Record<MuscleGroup, string> = {
   shoulders: 'Deltoids (Shoulders)',
   upper_back: 'Upper Back & Rhomboids',
+  lower_back: 'Lower Back (Erector Spinae)',
   lats: 'Latissimus Dorsi',
   chest: 'Pectoralis Major',
   biceps: 'Biceps Brachii',
@@ -610,6 +611,21 @@ const EXERCISE_PLATE_MAPPING: Record<string, ExerciseIllustrationMapping> = {
     isExactPlateMatch: false,
     variationLabel: 'Alternating supinated dumbbell curl variation',
   },
+  'db-wrist-curl': {
+    plateKey: 'bicep_curl',
+    isExactPlateMatch: false,
+    variationLabel: 'EZ-bar biceps curl (same curling motion; yours is done with the wrists only, forearms resting on your thighs)',
+  },
+  'seated-back-extension': {
+    plateKey: 'rdl',
+    isExactPlateMatch: false,
+    variationLabel: 'Barbell Romanian deadlift (same hip-hinge and lower-back muscles; yours is done seated on the machine)',
+  },
+  'ball-crunch': {
+    plateKey: 'reverse_crunch',
+    isExactPlateMatch: false,
+    variationLabel: 'Reverse crunch on a mat (also trains the abs; yours is a crunch over a stability ball)',
+  },
   'db-hammer-curl': {
     plateKey: 'bicep_curl',
     isExactPlateMatch: false,
@@ -728,6 +744,21 @@ const EXERCISE_PLATE_MAPPING: Record<string, ExerciseIllustrationMapping> = {
     plateKey: 'side_plank',
     isExactPlateMatch: true,
   },
+  'alt-reverse-wrist-curl': {
+    plateKey: 'bicep_curl',
+    isExactPlateMatch: false,
+    variationLabel: 'EZ-bar biceps curl (same curling motion; yours is wrists only, palms down)',
+  },
+  'alt-ball-back-extension': {
+    plateKey: 'rdl',
+    isExactPlateMatch: false,
+    variationLabel: 'Barbell Romanian deadlift (same hip-hinge and lower-back muscles; yours is done face-down over a ball)',
+  },
+  'alt-mat-crunch': {
+    plateKey: 'reverse_crunch',
+    isExactPlateMatch: false,
+    variationLabel: 'Reverse crunch on a mat (also trains the abs; yours curls the ribs up instead)',
+  },
   'alt-hanging-knee-raise': {
     plateKey: 'reverse_crunch',
     isExactPlateMatch: false,
@@ -780,13 +811,18 @@ const EXERCISE_PLATE_MAPPING: Record<string, ExerciseIllustrationMapping> = {
 
 export function flattenExerciseLibrary(): CatalogExercise[] {
   const list: CatalogExercise[] = [];
-  for (const plan of WEEKLY_WORKOUT_SPLIT) {
+  const sources: { day?: DayOfWeek; title?: string; exercises: typeof LIBRARY_ONLY_PROGRAMME_EXERCISES; libOnly: boolean }[] = [
+    ...WEEKLY_WORKOUT_SPLIT.map((p) => ({ day: p.day, title: p.title, exercises: p.exercises, libOnly: false })),
+    { exercises: LIBRARY_ONLY_PROGRAMME_EXERCISES, libOnly: true },
+  ];
+  for (const plan of sources) {
     for (const ex of plan.exercises) {
       list.push({
         id: ex.id,
         name: ex.name,
         isAlternative: false,
         day: plan.day,
+        ...(plan.libOnly ? { isLibraryOnly: true } : {}),
         workoutTitle: plan.title,
         category: ex.category,
         equipment: ex.equipment,
@@ -814,6 +850,7 @@ export function flattenExerciseLibrary(): CatalogExercise[] {
           isAlternative: true,
           parentPrimaryId: ex.id,
           day: plan.day,
+        ...(plan.libOnly ? { isLibraryOnly: true } : {}),
           workoutTitle: plan.title,
           category: ex.category,
           equipment: alt.equipment,

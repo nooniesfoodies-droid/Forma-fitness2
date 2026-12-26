@@ -44,7 +44,7 @@ export const EXERCISE_PHOTO_META: Record<string, { source: string; approx: boole
   'x-bb-deadlift': { source: "Dead Lifts: Barbell", approx: false, frames: 2 },
   'x-good-morning': { source: "Good Mornings: Barbell", approx: false, frames: 2 },
   'alt-db-rdl': { source: "Dead Lifts: Dumbbell", approx: true, frames: 2 },
-  'x-seated-calf-raise': { source: "Seated One Leg Calf Raise with Dumbbell", approx: true, frames: 2 },
+  'seated-calf-raise': { source: "Seated One Leg Calf Raise with Dumbbell", approx: true, frames: 2 },
   'x-single-leg-calf-raise': { source: "Standing Calf Raise with Dumbbell", approx: true, frames: 2 },
   'x-glute-bridge': { source: "Bridging", approx: false, frames: 2 },
   'single-leg-hip-thrust': { source: "Bridging", approx: true, frames: 2 },

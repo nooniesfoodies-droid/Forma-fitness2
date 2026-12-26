@@ -611,6 +611,11 @@ const EXERCISE_PLATE_MAPPING: Record<string, ExerciseIllustrationMapping> = {
     isExactPlateMatch: false,
     variationLabel: 'Alternating supinated dumbbell curl variation',
   },
+  'seated-calf-raise': {
+    plateKey: 'calf_raise',
+    isExactPlateMatch: false,
+    variationLabel: 'Standing dumbbell calf raise (same heel raise; yours is seated with bent knees to hit the soleus)',
+  },
   'db-wrist-curl': {
     plateKey: 'bicep_curl',
     isExactPlateMatch: false,

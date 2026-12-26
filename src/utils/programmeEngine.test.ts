@@ -144,7 +144,7 @@ test('resolveScheduledPlanForDay supports swappable workout day order without br
   const resolved = resolveScheduledPlanForDay('Monday', { Monday: 'Tuesday' });
   assert.equal(resolved.day, 'Monday');
   assert.equal(resolved.title, 'Lower Body A');
-  assert.equal(resolved.exercises[0].id, 'bb-hip-thrust');
+  assert.equal(resolved.exercises[0].id, 'bb-back-squat');
 });
 
 test('even programme weeks rotate in same-muscle variations; odd weeks use the base exercises', async () => {

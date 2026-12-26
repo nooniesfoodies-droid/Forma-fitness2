@@ -42,9 +42,8 @@ test('Monday through Thursday match exact 26-week programme specifications', () 
   assert.equal(monday?.exercises[0].sets, 3);
   assert.equal(monday?.exercises[0].restSeconds, 120);
 
-  assert.equal(tuesday?.exercises.length, 6);
-  assert.equal(tuesday?.exercises[0].id, 'bb-hip-thrust');
-  assert.equal(tuesday?.exercises[0].restSeconds, 150);
+  assert.equal(tuesday?.exercises.length, 5);
+  assert.equal(tuesday?.exercises[0].id, 'bb-back-squat');
 
   assert.equal(wednesday?.exercises.length, 5);
   assert.equal(wednesday?.exercises[2].id, 'plank');
@@ -233,4 +232,17 @@ test('Upper A and Upper B train different muscles with no clashes', () => {
     for (const [m, n] of counts) assert.ok(n <= 4, `${d}: ${m} appears ${n} times`);
   }
   assert.ok(findCatalogExerciseById('seated-back-extension'));
+});
+
+test('Lower A (quads, calves) and Lower B (glutes, hamstrings) do not overlap, and the week covers every muscle', () => {
+  const day = (d: string) => WEEKLY_WORKOUT_SPLIT.find((p) => p.day === d)!;
+  const prim = (d: string) => new Set(day(d).exercises.flatMap((e) => e.primaryMuscles));
+  const a = prim('Tuesday');
+  const b = prim('Saturday');
+  for (const m of ['quads', 'calves']) assert.ok(a.has(m as never), `Lower A should train ${m}`);
+  for (const m of ['glutes', 'hamstrings']) assert.ok(b.has(m as never), `Lower B should train ${m}`);
+  assert.ok(!a.has('hamstrings' as never));
+  const week = new Set(['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Saturday'].flatMap((d) => [...prim(d)]));
+  for (const m of ['chest', 'shoulders', 'upper_back', 'lats', 'biceps', 'triceps', 'forearms', 'lower_back', 'core', 'glutes', 'quads', 'hamstrings', 'calves'])
+    assert.ok(week.has(m as never), `Week misses ${m}`);
 });

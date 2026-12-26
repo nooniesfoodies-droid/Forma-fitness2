@@ -16,7 +16,8 @@ export const EVEN_WEEK_VARIATION: Record<string, string> = {
   // Lower A
   'goblet-squat': 'x-db-step-up',
   'bulgarian-split-squat': 'x-db-walking-lunge',
-  'standing-calf-raises': 'x-seated-calf-raise',
+  'standing-calf-raises': 'x-single-leg-calf-raise',
+  'bb-back-squat': 'x-front-squat',
   'dead-bug': 'x-bird-dog',
   // Cardio & core
   'reverse-crunch': 'alt-ball-crunch-deadbug',

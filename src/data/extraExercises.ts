@@ -183,13 +183,6 @@ export const EXTRA_EXERCISES: ExtraExerciseSeed[] = [
     plate: 'rdl', picture: 'Barbell Romanian deadlift (two-leg version of the same hinge)',
   },
   {
-    id: 'x-seated-calf-raise', name: 'Seated dumbbell calf raise', equipment: 'Dumbbells + bench', category: 'isolation', pose: 'calf_raise',
-    primary: ['calves'], secondary: [], sets: 3, reps: [12, 20], rest: 60,
-    how: ['Sit on a bench with a dumbbell resting on your knees, balls of feet on a plate or step.', 'Lower your heels to a deep stretch.', 'Rise as high as possible and pause for 1 second.'],
-    breathing: 'Breathe steadily.', mistakes: ['Bouncing', 'Short range of motion'], safety: ['Pad the dumbbell on your knee'],
-    plate: 'calf_raise', picture: 'Standing dumbbell calf raise (seated version bends the knee to hit the soleus)',
-  },
-  {
     id: 'x-single-leg-calf-raise', name: 'Single-leg calf raise', equipment: 'Step or plate + dumbbell', category: 'isolation', pose: 'calf_raise',
     primary: ['calves'], secondary: [], sets: 3, reps: [10, 15], rest: 60,
     how: ['Stand on one foot on a step edge holding a dumbbell and a wall for balance.', 'Lower your heel below the step.', 'Rise to full height and pause.'],

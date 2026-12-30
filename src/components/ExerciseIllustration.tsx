@@ -3,6 +3,7 @@ import { Info, Maximize2 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { PLATE_IMAGE_SRC } from '../data/exerciseIllustrations';
 import { getExercisePhoto } from '../data/exercisePhotos';
+import { getGuidePic } from '../data/guidePics';
 import type { MuscleGroup } from '../types/fitness';
 import {
   getExerciseIllustrationSpec,
@@ -166,6 +167,7 @@ export const ExerciseIllustration: React.FC<ExerciseIllustrationProps> = ({
   const spec = getExerciseIllustrationSpec(exerciseId);
   const imgSrc = spec ? PLATE_IMAGE_SRC[spec.plateKey] : undefined;
   const photo = getExercisePhoto(exerciseId);
+  const guidePic = getGuidePic(exerciseId);
 
   const handleOpen = () => {
     if (!interactive) return;
@@ -175,6 +177,47 @@ export const ExerciseIllustration: React.FC<ExerciseIllustrationProps> = ({
       openExerciseDetail(exerciseId);
     }
   };
+
+  if (guidePic) {
+    const picture = thumbnail ? (
+      <div className="relative aspect-[3/2] w-full rounded-xl bg-white border border-[#E6E3DD] dark:border-[#353B48] overflow-hidden shadow-xs">
+        <img
+          src={guidePic}
+          alt={`${exerciseName}: start on the left, finish on the right`}
+          loading="lazy"
+          className="w-full h-full object-contain select-none"
+        />
+        {interactive && (
+          <span className="absolute bottom-1 right-1 rounded bg-white/90 p-0.5 text-[#18191B]" aria-hidden="true">
+            <Maximize2 className="w-3 h-3" />
+          </span>
+        )}
+      </div>
+    ) : (
+      <div className="rounded-xl border border-[#E6E3DD] dark:border-[#262A34] bg-white p-2 sm:p-3">
+        <img
+          data-testid="guide-pic"
+          src={guidePic}
+          alt={`${exerciseName}: start on the left, finish on the right`}
+          className="w-full max-w-[660px] mx-auto object-contain select-none"
+        />
+        <p className="mt-1 text-center text-[11px] font-semibold text-[#525866]">
+          Left: start · Right: finish · Red: working muscles
+        </p>
+      </div>
+    );
+    if (!thumbnail || !interactive) return picture;
+    return (
+      <button
+        type="button"
+        onClick={handleOpen}
+        aria-label={`View full form guide for ${exerciseName}`}
+        className="block w-full text-left rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2E6F5E]"
+      >
+        {picture}
+      </button>
+    );
+  }
 
   if (thumbnail && photo) {
     const photoThumb = (

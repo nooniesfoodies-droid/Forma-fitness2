@@ -169,7 +169,7 @@ export function createSeedBundle(todayIso: string = formatDateISO()): AppSeedBun
     });
 
     const dayName = getDayOfWeekFromISO(date);
-    const isCardioDay = dayName === 'Wednesday' || dayName === 'Friday';
+    const isCardioDay = dayName === 'Wednesday';
     activityLogs.push({
       date,
       steps: stepCurve[i],

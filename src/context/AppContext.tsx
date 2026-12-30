@@ -857,7 +857,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const existingAct = prev.activityLogs.find((a) => a.date === finished.date);
       const isCardio =
         finished.day === 'Wednesday' ||
-        finished.day === 'Friday' ||
         finished.exercises.some((e) => !e.skipped && e.category === 'cardio');
       const nextActivities = isCardio
         ? existingAct

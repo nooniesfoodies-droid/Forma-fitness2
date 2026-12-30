@@ -71,11 +71,11 @@ test('applyPhaseToWorkoutPlan keeps full sets from week 1 but trims deloads and 
   const monday = WEEKLY_WORKOUT_SPLIT.find((p) => p.day === 'Monday')!;
   const introPhase = getProgrammePhaseInfo('2026-11-01', '2026-11-02');
   const introMonday = applyPhaseToWorkoutPlan(monday, introPhase);
-  assert.equal(introMonday.exercises[0].sets, 3); // full volume from day one
+  assert.equal(introMonday.exercises[0].sets, 4); // full volume from day one
 
   const basePhase = getProgrammePhaseInfo('2026-11-01', '2026-11-24');
   const baseMonday = applyPhaseToWorkoutPlan(monday, basePhase);
-  assert.equal(baseMonday.exercises[0].sets, 3); // full 3 sets from Week 3+
+  assert.equal(baseMonday.exercises[0].sets, 4); // full sets from Week 3+
 
   const prevLog: SessionExerciseLog = {
     exerciseId: monday.exercises[0].id,
@@ -92,8 +92,8 @@ test('applyPhaseToWorkoutPlan keeps full sets from week 1 but trims deloads and 
 });
 
 test('evaluateProgressionCandidate requires confirmation readiness and ignores deload or 0-RIR grind sessions', () => {
-  const thursday = WEEKLY_WORKOUT_SPLIT.find((p) => p.day === 'Thursday')!;
-  const ex = thursday.exercises.find((e) => e.id === 'bb-bent-over-row')!; // +2.5 kg
+  const monday = WEEKLY_WORKOUT_SPLIT.find((p) => p.day === 'Monday')!;
+  const ex = monday.exercises.find((e) => e.id === 'bb-bent-over-row')!; // +2.5 kg
 
   const normalLog: SessionExerciseLog = {
     exerciseId: ex.id,
@@ -143,7 +143,7 @@ test('evaluateProgressionCandidate requires confirmation readiness and ignores d
 test('resolveScheduledPlanForDay supports swappable workout day order without breaking calendar day label', () => {
   const resolved = resolveScheduledPlanForDay('Monday', { Monday: 'Tuesday' });
   assert.equal(resolved.day, 'Monday');
-  assert.equal(resolved.title, 'Lower Body A');
+  assert.equal(resolved.title, 'Lower Body (Quad Focus)');
   assert.equal(resolved.exercises[0].id, 'bb-back-squat');
 });
 

@@ -942,7 +942,7 @@ function summarizeWeekMetrics(
 
   const cardioDates = new Set<string>();
   for (const s of completedInWeek) {
-    if (s.day === 'Wednesday' || s.day === 'Friday') cardioDates.add(s.date);
+    if (s.day === 'Wednesday' || s.exercises.some((e) => !e.skipped && e.category === 'cardio')) cardioDates.add(s.date);
   }
   for (const a of weekActivity) {
     if (a.cardioCompleted) cardioDates.add(a.date);

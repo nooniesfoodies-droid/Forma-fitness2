@@ -107,7 +107,7 @@ export const LOWER_WARMUP: WarmupStep[] = [
   },
 ];
 
-const UPPER_DAYS: DayOfWeek[] = ['Monday', 'Thursday'];
+const UPPER_DAYS: DayOfWeek[] = ['Monday', 'Thursday', 'Friday'];
 const LOWER_DAYS: DayOfWeek[] = ['Tuesday', 'Saturday'];
 
 export function getWarmupKind(session: Pick<WorkoutSession, 'day' | 'exercises'>): WarmupKind | null {

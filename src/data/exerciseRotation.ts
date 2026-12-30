@@ -6,31 +6,27 @@
  * progression history.
  */
 export const EVEN_WEEK_VARIATION: Record<string, string> = {
-  // Upper A (chest, shoulders, biceps, forearms)
+  // Monday: Upper (strength & thickness)
   'bb-bent-over-row': 'x-chest-supported-row',
-  'incline-db-press': 'x-bb-bench-press',
-  'seated-db-shoulder-press': 'x-arnold-press',
-  'ez-bicep-curl': 'alt-incline-db-curl',
-  'db-wrist-curl': 'alt-reverse-wrist-curl',
-  'db-oh-tricep-ext': 'alt-ez-tricep-ext',
-  // Lower A
-  'goblet-squat': 'x-db-step-up',
-  'bulgarian-split-squat': 'x-db-walking-lunge',
-  'standing-calf-raises': 'x-single-leg-calf-raise',
-  'bb-back-squat': 'x-front-squat',
-  'dead-bug': 'x-bird-dog',
-  // Cardio & core
+  'db-lateral-raise': 'alt-seated-lat-raise',
+  'ez-skullcrusher': 'x-close-grip-bench',
+  'ez-bicep-curl': 'x-bb-curl',
+  // Tuesday: Lower (quad focus)
+  'bulgarian-split-squat': 'x-db-step-up',
+  'bb-rdl': 'x-good-morning',
+  'x-single-leg-calf-raise': 'seated-calf-raise',
+  // Wednesday: cardio & core
   'reverse-crunch': 'alt-ball-crunch-deadbug',
   plank: 'x-hollow-hold',
-  // Upper B (back, triceps, lower back, abs)
+  // Thursday: Push
+  'db-oh-tricep-ext': 'alt-ez-tricep-ext',
+  // Friday: Pull
   'single-arm-db-row': 'alt-wallbar-inverted-row',
   'rear-delt-fly': 'alt-bent-rear-fly',
-  'db-hammer-curl': 'alt-db-supinated-curl',
-  'ez-skullcrusher': 'x-close-grip-bench',
-  'seated-back-extension': 'alt-ball-back-extension',
-  'ball-crunch': 'alt-mat-crunch',
-  // Lower B
-  'kb-swing': 'x-single-leg-rdl',
-  'single-leg-hip-thrust': 'alt-b-stance-thrust',
-  'ball-hamstring-curl': 'x-good-morning',
+  'db-incline-curl': 'alt-db-supinated-curl',
+  'ez-reverse-curl': 'alt-reverse-wrist-curl',
+  // Saturday: Lower (glute & hamstring focus)
+  'x-db-walking-lunge': 'x-db-split-squat',
+  'db-stiff-leg-deadlift': 'x-single-leg-rdl',
+  'weighted-crunch': 'x-hollow-hold',
 };

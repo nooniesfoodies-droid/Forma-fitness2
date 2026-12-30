@@ -81,7 +81,7 @@ export const ActivityView: React.FC = () => {
   const cardioSessionsCount = useMemo(() => {
     const dates = new Set<string>();
     for (const s of workoutSessions) {
-      if (s.status === 'completed' && (s.day === 'Wednesday' || s.day === 'Friday')) {
+      if (s.status === 'completed' && (s.day === 'Wednesday' || s.exercises.some((e) => !e.skipped && e.category === 'cardio'))) {
         dates.add(s.date);
       }
     }

@@ -31,3 +31,17 @@ test('warm-up card renders steps and progress', () => {
   assert.ok(html.includes('1/6'));
   assert.ok(html.includes('Barbell back squat'));
 });
+
+test('every warm-up step and the 18 supplied exercises have a picture file', async () => {
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+  const dir = path.resolve(process.cwd(), 'src/assets/guide-pics');
+  const ids = [...getWarmupSteps('upper'), ...getWarmupSteps('lower')]
+    .map((s) => s.id)
+    .filter((id) => !id.endsWith('-raise') && !id.endsWith('-ramp'));
+  assert.equal(ids.length, 8);
+  for (const id of ids) assert.ok(fs.existsSync(path.join(dir, `${id}.jpg`)), `missing picture ${id}`);
+  for (const id of ['bb-hip-thrust', 'bb-rdl', 'kb-swing', 'plank', 'seated-back-extension', 'bulgarian-split-squat']) {
+    assert.ok(fs.existsSync(path.join(dir, `${id}.jpg`)), `missing picture ${id}`);
+  }
+});

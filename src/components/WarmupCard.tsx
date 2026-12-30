@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Check, ChevronDown, Flame } from 'lucide-react';
 import { getWarmupSteps, type WarmupKind } from '../data/warmups';
+import { getGuidePic } from '../data/guidePics';
 
 interface Props {
   kind: WarmupKind;
@@ -83,6 +84,13 @@ export function WarmupCard({ kind, checked, onToggle, firstExerciseName }: Props
               </div>
               {isOpen && (
                 <div className="px-3 pb-3 pt-0.5 text-xs space-y-1.5 text-[#525866] dark:text-[#A1A7B3]">
+                  {getGuidePic(s.id) && (
+                    <img
+                      src={getGuidePic(s.id)}
+                      alt={`${s.title}: start on the left, finish on the right`}
+                      className="w-full rounded-lg bg-white border border-[#E6E3DD] dark:border-[#353B48] object-contain"
+                    />
+                  )}
                   <p>
                     <span className="font-semibold">How: </span>
                     {s.how}

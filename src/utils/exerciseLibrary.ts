@@ -616,6 +616,32 @@ const EXERCISE_PLATE_MAPPING: Record<string, ExerciseIllustrationMapping> = {
     isExactPlateMatch: false,
     variationLabel: 'Standing dumbbell calf raise (same heel raise; yours is seated with bent knees to hit the soleus)',
   },
+  'pendlay-row': {
+    plateKey: 'bent_row',
+    isExactPlateMatch: false,
+    variationLabel: 'Barbell bent-over row (same pull; Pendlay starts each rep with the bar resting on the floor)',
+  },
+  'db-lateral-raise-paused': { plateKey: 'lateral_raise', isExactPlateMatch: true },
+  'db-incline-curl': {
+    plateKey: 'bicep_curl',
+    isExactPlateMatch: false,
+    variationLabel: 'EZ-bar biceps curl (same curl; yours is done on a 45° incline bench with palms turning up)',
+  },
+  'ez-reverse-curl': {
+    plateKey: 'bicep_curl',
+    isExactPlateMatch: false,
+    variationLabel: 'EZ-bar biceps curl (same curl; yours is done with palms facing down)',
+  },
+  'db-stiff-leg-deadlift': {
+    plateKey: 'rdl',
+    isExactPlateMatch: false,
+    variationLabel: 'Barbell Romanian deadlift (same hip hinge; yours uses dumbbells with straighter knees)',
+  },
+  'weighted-crunch': {
+    plateKey: 'reverse_crunch',
+    isExactPlateMatch: false,
+    variationLabel: 'Reverse crunch (also trains the abs; yours is a crunch holding a weight)',
+  },
   'db-wrist-curl': {
     plateKey: 'bicep_curl',
     isExactPlateMatch: false,
@@ -916,7 +942,13 @@ function buildExtraCatalog(): CatalogExercise[] {
   });
 }
 
-const CATALOG_CACHE: CatalogExercise[] = [...flattenExerciseLibrary(), ...buildExtraCatalog()];
+const FLAT_CATALOG = flattenExerciseLibrary();
+const PROGRAMME_IDS = new Set(FLAT_CATALOG.map((c) => c.id));
+// Extras that are now part of the weekly plan are listed once (as plan exercises), not again as library-only.
+const CATALOG_CACHE: CatalogExercise[] = [
+  ...FLAT_CATALOG,
+  ...buildExtraCatalog().filter((c) => !PROGRAMME_IDS.has(c.id)),
+];
 const CATALOG_MAP = new Map<string, CatalogExercise>(CATALOG_CACHE.map((c) => [c.id, c]));
 
 const LEGACY_EXERCISE_ALIASES: Record<string, string> = {

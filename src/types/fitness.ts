@@ -377,6 +377,8 @@ export interface ActiveWorkoutDraft {
   restTotalSec: number;
   isResting: boolean;
   lastTickAt: number;
+  /** Warm-up step ids the user has ticked off for this session. */
+  warmupChecked?: string[];
 }
 
 export interface ActivityLogEntry {

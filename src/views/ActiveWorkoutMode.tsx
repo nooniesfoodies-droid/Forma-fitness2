@@ -1,4 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { WarmupCard } from '../components/WarmupCard';
+import { getWarmupKind } from '../data/warmups';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -558,6 +560,8 @@ export const ActiveWorkoutMode: React.FC = () => {
     </div>
   );
 
+  const warmupKind = getWarmupKind(session);
+
   return (
     <div className="min-h-screen flex flex-col bg-[#FAF9F7] dark:bg-[#0F1115] text-[#18191B] dark:text-[#F3F4F6]">
       {/* Top Active Training Bar */}
@@ -611,6 +615,24 @@ export const ActiveWorkoutMode: React.FC = () => {
 
       {/* Main Single-Exercise Training Workspace */}
       <div className="flex-1 max-w-2xl w-full mx-auto px-4 py-4 pb-36 space-y-4">
+        {warmupKind && completedSets === 0 && (
+          <WarmupCard
+            kind={warmupKind}
+            checked={draft?.warmupChecked ?? []}
+            firstExerciseName={session.exercises[0]?.exerciseName}
+            onToggle={(stepId) =>
+              updateActiveDraft((prev) => {
+                const cur = prev.warmupChecked ?? [];
+                return {
+                  ...prev,
+                  warmupChecked: cur.includes(stepId)
+                    ? cur.filter((x) => x !== stepId)
+                    : [...cur, stepId],
+                };
+              }, true)
+            }
+          />
+        )}
         {/* Exercise Progress & Controls */}
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#6B7280] dark:text-[#9CA3AF]">
           <div className="flex items-center gap-1.5">
